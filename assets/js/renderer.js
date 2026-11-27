@@ -291,6 +291,220 @@
     container.appendChild(renderPager(prevTopic, nextTopic, onOpenTopic));
   }
 
+  function renderInlineMarkdown(text) {
+    const escaped = escapeHtml(text);
+    const codeStash = [];
+    const withCode = escaped.replace(/`([^`]+)`/g, (_, code) => {
+      const idx = codeStash.length;
+      codeStash.push("<code>" + code + "</code>");
+      return "\u0002C" + idx + "\u0002";
+    });
+    const formatted = withCode
+      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+      .replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, "$1<em>$2</em>");
+    return formatted.replace(/\u0002C(\d+)\u0002/g, (_, idx) => codeStash[Number(idx)]);
+  }
+
+  /**
+   * Parses verbatim Markdown content into clean editorial HTML + paired output code cards + inline diagrams.
+   */
+  function renderMarkdownBody(mdText, diagrams) {
+    const wrap = document.createElement("div");
+    wrap.className = "md-body";
+    const headings = [];
+
+    const lines = String(mdText || "").replace(/\r\n/g, "\n").split("\n");
+    let i = 0;
+    let lastCodeCard = null;
+    let pendingOutputLabel = null;
+
+    while (i < lines.length) {
+      const line = lines[i];
+      const trimmed = line.trim();
+
+      if (!trimmed) {
+        i++;
+        continue;
+      }
+
+      // Diagram placeholder: {{diagram:id}}
+      const diagMatch = trimmed.match(/^\{\{diagram:([a-zA-Z0-9_-]+)\}\}$/);
+      if (diagMatch && diagrams && diagrams[diagMatch[1]]) {
+        wrap.appendChild(renderDiagram(diagrams[diagMatch[1]]));
+        lastCodeCard = null;
+        pendingOutputLabel = null;
+        i++;
+        continue;
+      }
+
+      // Horizontal rule
+      if (/^---+$/.test(trimmed)) {
+        wrap.appendChild(document.createElement("hr"));
+        lastCodeCard = null;
+        pendingOutputLabel = null;
+        i++;
+        continue;
+      }
+
+      // Headings (##, ###, ####, #####) -> map cleanly onto h2/h3/h4 inside lesson
+      const hMatch = trimmed.match(/^(#{2,5})\s+(.*)$/);
+      if (hMatch) {
+        const level = hMatch[1].length;
+        const text = hMatch[2].trim();
+        const tag = level <= 2 ? "h2" : level === 3 ? "h3" : "h4";
+        const hEl = document.createElement(tag);
+        hEl.innerHTML = renderInlineMarkdown(text);
+        if (tag === "h2") {
+          const hid = "md-sec-" + (headings.length + 1);
+          hEl.id = hid;
+          headings.push({ id: hid, label: text.replace(/^\d+\.\s*/, "").slice(0, 28) });
+        }
+        wrap.appendChild(hEl);
+        lastCodeCard = null;
+        pendingOutputLabel = null;
+        i++;
+        continue;
+      }
+
+      // Fenced code blocks
+      const fenceMatch = trimmed.match(/^```([a-zA-Z0-9_-]*)$/);
+      if (fenceMatch) {
+        const lang = (fenceMatch[1] || "text").toLowerCase();
+        const codeLines = [];
+        i++;
+        while (i < lines.length && !lines[i].trim().startsWith("```")) {
+          codeLines.push(lines[i]);
+          i++;
+        }
+        if (i < lines.length) i++;
+        const codeStr = codeLines.join("\n");
+
+        // Pair Output: + ```text right onto the preceding code card
+        if (pendingOutputLabel && lastCodeCard && (lang === "text" || lang === "")) {
+          const out = document.createElement("div");
+          out.className = "output-panel";
+          out.innerHTML =
+            '<div class="output-label">' +
+            escapeHtml(pendingOutputLabel) +
+            '</div><pre class="output-pre">' +
+            escapeHtml(codeStr) +
+            "</pre>";
+          lastCodeCard.appendChild(out);
+          pendingOutputLabel = null;
+          continue;
+        }
+
+        const card = renderCodeCard({ lang, code: codeStr });
+        wrap.appendChild(card);
+        lastCodeCard = card;
+        pendingOutputLabel = null;
+        continue;
+      }
+
+      // Standalone Output: / Expected output: / Expected: label immediately preceding a code fence
+      if (/^(Output|Expected output|Expected):?$/i.test(trimmed)) {
+        let peek = i + 1;
+        while (peek < lines.length && !lines[peek].trim()) peek++;
+        if (peek < lines.length && lines[peek].trim().startsWith("```")) {
+          if (lastCodeCard) {
+            pendingOutputLabel = trimmed.replace(/:$/, "");
+            i++;
+            continue;
+          }
+        }
+      }
+
+      // Markdown tables
+      if (trimmed.startsWith("|") && i + 1 < lines.length && /^\|\s*[-:]+/.test(lines[i + 1].trim())) {
+        const parseRow = (rowStr) =>
+          rowStr
+            .trim()
+            .replace(/\\\|/g, "\u0003")
+            .replace(/^\|/, "")
+            .replace(/\|$/, "")
+            .split("|")
+            .map((c) => renderInlineMarkdown(c.trim().replace(/\u0003/g, "|")));
+
+        const headers = parseRow(trimmed).map((h) => h.replace(/<[^>]+>/g, ""));
+        i += 2; // skip header + separator
+        const rows = [];
+        while (i < lines.length && lines[i].trim().startsWith("|")) {
+          rows.push(parseRow(lines[i]));
+          i++;
+        }
+        wrap.appendChild(renderTable({ headers, rows }));
+        lastCodeCard = null;
+        pendingOutputLabel = null;
+        continue;
+      }
+
+      // Blockquote
+      if (trimmed.startsWith(">")) {
+        const bq = document.createElement("blockquote");
+        const bqLines = [];
+        while (i < lines.length && lines[i].trim().startsWith(">")) {
+          bqLines.push(lines[i].trim().replace(/^>\s?/, ""));
+          i++;
+        }
+        const p = document.createElement("p");
+        p.innerHTML = renderInlineMarkdown(bqLines.join(" "));
+        bq.appendChild(p);
+        wrap.appendChild(bq);
+        lastCodeCard = null;
+        pendingOutputLabel = null;
+        continue;
+      }
+
+      // Unordered list
+      if (/^[-*]\s+/.test(trimmed)) {
+        const ul = document.createElement("ul");
+        while (i < lines.length && /^[-*]\s+/.test(lines[i].trim())) {
+          const li = document.createElement("li");
+          li.innerHTML = renderInlineMarkdown(lines[i].trim().replace(/^[-*]\s+/, ""));
+          ul.appendChild(li);
+          i++;
+        }
+        wrap.appendChild(ul);
+        lastCodeCard = null;
+        pendingOutputLabel = null;
+        continue;
+      }
+
+      // Ordered list
+      if (/^\d+\.\s+/.test(trimmed)) {
+        const ol = document.createElement("ol");
+        while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
+          const li = document.createElement("li");
+          li.innerHTML = renderInlineMarkdown(lines[i].trim().replace(/^\d+\.\s+/, ""));
+          ol.appendChild(li);
+          i++;
+        }
+        wrap.appendChild(ol);
+        lastCodeCard = null;
+        pendingOutputLabel = null;
+        continue;
+      }
+
+      // Paragraph (accumulate contiguous normal lines)
+      const paraLines = [];
+      while (
+        i < lines.length &&
+        lines[i].trim() &&
+        !/^(#{2,5}\s|```|\||>|[-*]\s|\d+\.\s|---+$|\{\{diagram:)/.test(lines[i].trim())
+      ) {
+        paraLines.push(lines[i].trim());
+        i++;
+      }
+      const p = document.createElement("p");
+      p.innerHTML = paraLines.map((l) => renderInlineMarkdown(l)).join("<br>");
+      wrap.appendChild(p);
+      lastCodeCard = null;
+      pendingOutputLabel = null;
+    }
+
+    return { element: wrap, headings };
+  }
+
   function renderLesson(container, course, moduleObj, topicMeta, lesson, prevTopic, nextTopic, callbacks) {
     container.innerHTML = "";
     const done = isTopicCompleted(course.id, topicMeta.id);
@@ -309,7 +523,7 @@
       "</div>" +
       "</div>" +
       '<h1 id="main-heading" tabindex="-1" class="lesson-title">' + escapeHtml(lesson.title) + "</h1>" +
-      '<p class="lesson-lead">' + escapeHtml(lesson.summary) + "</p>";
+      (lesson.summary ? '<p class="lesson-lead">' + renderInlineMarkdown(lesson.summary) + "</p>" : "");
 
     const actionRow = document.createElement("div");
     actionRow.className = "lesson-actions";
@@ -317,7 +531,7 @@
     const completeBtn = document.createElement("button");
     completeBtn.type = "button";
     completeBtn.className = "complete-toggle-btn" + (done ? " is-done" : "");
-    completeBtn.innerHTML = (done ? "✓ Completed" : "Mark Topic Completed");
+    completeBtn.textContent = done ? "✓ Completed" : "Mark Topic Completed";
     completeBtn.addEventListener("click", () => {
       const nextState = toggleTopicCompleted(course.id, topicMeta.id);
       completeBtn.classList.toggle("is-done", nextState);
@@ -329,7 +543,69 @@
     header.appendChild(actionRow);
     container.appendChild(header);
 
-    // 2. Quick Section Jump Bar
+    // Support verbatim Markdown lessons (exact ChatGPT content)
+    if (lesson.markdown) {
+      const parsed = renderMarkdownBody(lesson.markdown, lesson.diagrams);
+
+      // Build compact Section Jump Bar
+      if (parsed.headings.length || lesson.quiz || lesson.classHierarchy) {
+        const jumpBar = document.createElement("nav");
+        jumpBar.className = "section-jump-bar";
+        jumpBar.setAttribute("aria-label", "Lesson sections");
+
+        const entries = [];
+        if (lesson.classHierarchy) entries.push({ id: "sec-hierarchy", label: "Class / Interface Hierarchy" });
+        parsed.headings.forEach((h) => entries.push(h));
+        if (lesson.quiz) entries.push({ id: "sec-quiz", label: "Quick Knowledge Check" });
+
+        entries.forEach((entry) => {
+          const a = document.createElement("a");
+          a.href = "#" + entry.id;
+          a.className = "jump-pill";
+          a.textContent = entry.label;
+          a.addEventListener("click", (e) => {
+            e.preventDefault();
+            const target = document.getElementById(entry.id);
+            if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+          });
+          jumpBar.appendChild(a);
+        });
+        container.appendChild(jumpBar);
+      }
+
+      if (lesson.classHierarchy) {
+        const hSec = document.createElement("section");
+        hSec.className = "lesson-section";
+        hSec.id = "sec-hierarchy";
+        hSec.appendChild(renderDiagram(lesson.classHierarchy));
+        container.appendChild(hSec);
+      }
+
+      container.appendChild(parsed.element);
+
+      if (lesson.quiz) {
+        const qSec = document.createElement("section");
+        qSec.className = "lesson-section";
+        qSec.id = "sec-quiz";
+        qSec.style.marginTop = "36px";
+        qSec.appendChild(
+          renderQuiz(course.id, topicMeta.id, lesson.quiz, (score, total) => {
+            if (score >= Math.ceil(total * 0.6)) {
+              toggleTopicCompleted(course.id, topicMeta.id, true);
+              completeBtn.classList.add("is-done");
+              completeBtn.textContent = "✓ Completed";
+              callbacks.onProgressChange();
+            }
+          })
+        );
+        container.appendChild(qSec);
+      }
+
+      container.appendChild(renderPager(prevTopic, nextTopic, callbacks.onOpenTopic));
+      return;
+    }
+
+    // 2. Quick Section Jump Bar (structured format fallback)
     const jumpBar = document.createElement("nav");
     jumpBar.className = "section-jump-bar";
     jumpBar.setAttribute("aria-label", "Lesson sections");

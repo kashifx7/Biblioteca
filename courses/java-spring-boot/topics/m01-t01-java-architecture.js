@@ -2,551 +2,263 @@
   "use strict";
 
   window.Biblioteca.registerTopic("java-spring-boot", "m01-t01", {
-    title: "Java Architecture — JDK, JRE, JVM, Bytecode & JIT Compiler",
-    readTime: "12 min read",
+    title: "Topic 1 – Java architecture: JDK, JRE and JVM",
     summary:
-      "Understand the exact pipeline that turns human-readable .java source code into fast, cross-platform execution on Windows, macOS, and Linux production servers.",
-
-    classHierarchy: {
-      type: "hierarchy",
-      title: "Core Runtime Classes & Interfaces Used When Running Your First Java App",
-      subtitle: "Click any node to inspect its role inside the JRE's java.lang package.",
-      caption:
-        "Every Java class implicitly inherits from java.lang.Object. Notice how classes, abstract classes, and interfaces are explicitly marked.",
-      tiers: [
-        {
-          nodes: [
-            {
-              name: "java.lang.Object",
-              kind: "class",
-              sub: "Root of every Java class",
-              detail:
-                "Concrete root class in the JRE core libraries. Every class you write (such as EmployeeApp) automatically extends Object.",
-            },
-            {
-              name: "CharSequence",
-              kind: "interface",
-              sub: "Readable sequence of chars",
-              detail:
-                "Interface implemented by String, StringBuilder, and StringBuffer to provide length(), charAt(), and subSequence().",
-            },
-            {
-              name: "Serializable",
-              kind: "interface",
-              sub: "Marker interface (java.io)",
-              detail:
-                "Marker interface indicating objects (like String) can be serialized into byte streams.",
-            },
-          ],
-        },
-        {
-          relation: "extends (solid) / implements (dashed)",
-          nodes: [
-            {
-              name: "ClassLoader",
-              kind: "abstract",
-              sub: "extends Object",
-              detail:
-                "Abstract class inside the JVM subsystem responsible for loading compiled .class bytecode files into memory at runtime.",
-            },
-            {
-              name: "System",
-              kind: "class",
-              sub: "final class · extends Object",
-              detail:
-                "Utility class in the JRE providing System.out, System.getProperty(), and System.nanoTime().",
-            },
-            {
-              name: "String",
-              kind: "class",
-              sub: "final class · implements CharSequence, Serializable",
-              detail:
-                "Immutable text class provided by the JRE core libraries. Used for command-line args[] and text output.",
-            },
-            {
-              name: "EmployeeApp",
-              kind: "class",
-              sub: "Your custom class · extends Object",
-              detail:
-                "Compiled by javac into EmployeeApp.class bytecode and launched by the JVM via public static void main(String[] args).",
-            },
-          ],
-        },
-      ],
+      "This is a fundamental interview question, but more importantly, it helps you understand how Java applications actually execute.",
+    diagrams: {
+      "exec-pipeline": {
+        type: "flow",
+        title: "How Java code executes",
+        steps: [
+          { kicker: "Step 1: Java source code", title: "Main.java", sub: "Human-readable Java code", tone: "info" },
+          { kicker: "Step 2: Bytecode", title: "Main.class", sub: "Platform-independent bytecode", edgeLabel: "javac compiler", tone: "success" },
+          { kicker: "Step 3: Execution", title: "Machine instructions", sub: "Executed on the operating system and processor", edgeLabel: "JVM", tone: "accent" }
+        ],
+        caption: "Output: Hello Java"
+      },
+      "wora-flow": {
+        type: "flow",
+        title: "Write Once, Run Anywhere",
+        steps: [
+          { title: "One Java bytecode file", sub: "Compiled .class file", tone: "accent" },
+          {
+            cols: 3,
+            grid: [
+              { kicker: "Windows", title: "Windows JVM" },
+              { kicker: "Linux", title: "Linux JVM" },
+              { kicker: "macOS", title: "macOS JVM" }
+            ]
+          }
+        ],
+        caption: "Same bytecode, compatible platform-specific JVMs"
+      }
     },
+    markdown: `## 1. What is Java?
 
-    sections: [
-      {
-        shortTitle: "What is it?",
-        title: "What is Java Architecture?",
-        blocks: [
-          {
-            type: "p",
-            html: "<strong>Java Architecture</strong> is the system of tools and runtime layers that compiles your human-readable Java code and executes it safely and fast on <strong>any operating system</strong> (Windows, Linux, or macOS).",
-          },
-          {
-            type: "ul",
-            items: [
-              "<strong>JDK (Java Development Kit):</strong> The complete toolkit developers install to <strong>write, compile, debug, and package</strong> Java applications.",
-              "<strong>JRE (Java Runtime Environment):</strong> The runtime environment required purely to <strong>run</strong> already-compiled Java apps (JVM + built-in standard libraries like <code>String</code>, <code>List</code>, and I/O).",
-              "<strong>JVM (Java Virtual Machine):</strong> The execution engine inside the JRE that <strong>loads, verifies, and runs</strong> Java bytecode while managing Heap/Stack memory and Garbage Collection.",
-              "<strong>Bytecode (<code>.class</code>):</strong> A compact, intermediate set of instructions generated by <code>javac</code>. It is not OS-specific machine code — it is the universal language every JVM understands.",
-              "<strong>JIT (Just-In-Time) Compiler:</strong> A runtime optimizer <strong>inside the JVM</strong> that spots frequently executed ('hot') bytecode and compiles it directly into fast native CPU machine code.",
-            ],
-          },
-          {
-            type: "callout",
-            title: "Formula to Remember",
-            html: "<code>JDK = JRE + Development Tools (javac, jar, javap, jdb)</code><br><code>JRE = JVM + Standard Class Libraries</code>",
-          },
-        ],
-      },
-      {
-        shortTitle: "Why we need it",
-        title: "Why Do We Need This Architecture?",
-        blocks: [
-          {
-            type: "h3",
-            text: "Problem 1: Platform Lock-In (C / C++)",
-          },
-          {
-            type: "p",
-            html: "In traditional compiled languages like C or C++, the compiler turns source code straight into <strong>native machine code</strong> tied to one OS and CPU architecture. A binary compiled on Windows (<code>app.exe</code>) will not execute on Linux or macOS without recompiling.",
-          },
-          {
-            type: "p",
-            html: "<strong>Java's solution:</strong> Compile once into platform-independent <strong>Bytecode (<code>.class</code>)</strong>. Any machine with a JVM installed can run that exact same bytecode — known as <strong>WORA (Write Once, Run Anywhere)</strong>.",
-          },
-          {
-            type: "h3",
-            text: "Problem 2: Slow Execution (Pure Interpretation)",
-          },
-          {
-            type: "p",
-            html: "Translating bytecode line by line on every call is portable, but far too slow for loops or a Spring Boot REST API handling thousands of requests per second.",
-          },
-          {
-            type: "p",
-            html: "<strong>Java's solution:</strong> Pair an <strong>Interpreter</strong> (for fast startup) with a <strong>JIT Compiler</strong> (which compiles hot code paths once into native CPU instructions and reuses them at near-native speed).",
-          },
-        ],
-      },
-      {
-        shortTitle: "How it works",
-        title: "How Does It Work Under the Hood?",
-        blocks: [
-          {
-            type: "callout",
-            title: "Real-World Analogy — The Restaurant Kitchen",
-            items: [
-              "<strong>JDK (Full Kitchen):</strong> Stoves, knives, recipe tools, and ingredients — everything a chef (developer) needs to create and test dishes.",
-              "<strong>JRE (Dining & Serving Environment):</strong> Everything needed to serve and enjoy a finished meal without chef tools.",
-              "<strong>JVM (Cooking Engine):</strong> The machine executing the recipe instructions step by step.",
-              "<strong>Bytecode (Standardized Recipe Card):</strong> One universal format every branch kitchen (Windows, Linux, macOS) follows identically.",
-              "<strong>JIT Compiler (Muscle Memory):</strong> The first time a chef cooks a dish, they read every line (Interpreter). After 1,000 orders, they cook it from memory at 10× speed (JIT).",
-            ],
-          },
-          {
-            type: "diagram",
-            config: {
-              type: "java-architecture",
-              title: "Interactive Java Architecture Explorer",
-            },
-          },
-          {
-            type: "h3",
-            text: "Internal JVM Execution Pipeline",
-          },
-          {
-            type: "ol",
-            items: [
-              "<strong>ClassLoader Subsystem:</strong> Finds <code>EmployeeApp.class</code> on disk or inside a <code>.jar</code> and loads it into JVM memory.",
-              "<strong>Bytecode Verifier:</strong> Validates type safety and stack integrity before execution so corrupted or malicious bytecode cannot crash memory.",
-              "<strong>Runtime Memory Areas:</strong> Allocates <strong>Heap</strong> (objects), <strong>Stack</strong> (thread call frames & local variables), and <strong>Metaspace</strong> (class metadata).",
-              "<strong>Execution Engine:</strong> Combines the <strong>Interpreter</strong> (immediate startup), <strong>JIT Compiler</strong> (compiles hot spots to native machine code), and <strong>Garbage Collector</strong> (reclaims unused Heap objects).",
-            ],
-          },
-          {
-            type: "callout",
-            variant: "success",
-            title: "Modern Java Note (Java 11+)",
-            html: "Starting with Java 11, Oracle stopped shipping a separate public standalone JRE installer — developers install a <strong>JDK</strong>, while production servers use vendor JRE builds (such as Eclipse Temurin JRE) or minimal custom runtimes built via <code>jlink</code>. The architectural separation of JDK, JRE, and JVM remains essential in production and interviews.",
-          },
-        ],
-      },
-      {
-        shortTitle: "Code Examples",
-        title: "Practical Java Examples",
-        blocks: [
-          {
-            type: "h3",
-            text: "Example 1: Writing, Compiling & Running Your First Backend Class",
-          },
-          {
-            type: "code",
-            lang: "java",
-            filename: "EmployeeApp.java",
-            code: `public class EmployeeApp {
+Java is a high-level, object-oriented programming language.
+
+For example, when you write:
+
+\`\`\`java
+public class Main {
     public static void main(String[] args) {
-        String serviceName = "Employee Management API";
-        String javaVersion = System.getProperty("java.version");
-        String osName = System.getProperty("os.name");
-
-        System.out.println("Starting: " + serviceName);
-        System.out.println("Running on Java: " + javaVersion);
-        System.out.println("Operating System: " + osName);
+        System.out.println("Hello Java");
     }
-}`,
-            output: `Starting: Employee Management API
-Running on Java: 21.0.4
-Operating System: Windows 11`,
-          },
-          {
-            type: "code",
-            lang: "bash",
-            filename: "Terminal — 2-Step Compile & Execute",
-            code: `# Step 1: Compile .java -> .class bytecode (uses javac from JDK)
-javac EmployeeApp.java
+}
+\`\`\`
 
-# Step 2: Run bytecode on the JVM (omit .class!)
-java EmployeeApp`,
-          },
-          {
-            type: "ul",
-            items: [
-              "<code>public class EmployeeApp</code> — Filename must match the public class name exactly.",
-              "<code>public static void main(String[] args)</code> — The entry point method the JVM invokes at startup.",
-              "<code>System.getProperty(...)</code> &amp; <code>System.out.println(...)</code> — Provided by the JRE's <code>java.lang</code> standard library.",
-            ],
-          },
-          {
-            type: "h3",
-            text: "Example 2: Inspecting Real Bytecode with javap",
-          },
-          {
-            type: "code",
-            lang: "bash",
-            filename: "javap -c EmployeeApp",
-            code: `javap -c EmployeeApp`,
-            output: `Compiled from "EmployeeApp.java"
-public class EmployeeApp {
-  public static void main(java.lang.String[]);
-    Code:
-       0: ldc           #7   // String Employee Management API
-       2: astore_1
-       3: ldc           #9   // String java.version
-       5: invokestatic  #11  // Method java/lang/System.getProperty
-      24: invokevirtual #33  // Method java/io/PrintStream.println
-      27: return
-}`,
-          },
-          {
-            type: "p",
-            html: "Notice instructions such as <code>ldc</code>, <code>astore_1</code>, and <code>invokevirtual</code>. These are JVM bytecode instructions — completely independent of Intel, AMD, or Apple Silicon hardware.",
-          },
-          {
-            type: "h3",
-            text: "Example 3: Observing JIT Compiler Warmup",
-          },
-          {
-            type: "code",
-            lang: "java",
-            filename: "JitWarmupDemo.java",
-            code: `public class JitWarmupDemo {
+You are writing human-readable Java source code.
 
-    // Simulates a payroll calculation called repeatedly by an API
-    public static long calculatePayrollBatch() {
-        long total = 0;
-        for (int i = 1; i <= 10_000_000; i++) {
-            total += (i % 7);
-        }
-        return total;
-    }
+However, your computer's processor doesn't directly understand Java source code.
+
+Java uses a process to convert your source code into something the JVM can execute.
+
+## 2. Understand JDK, JRE and JVM
+
+Let's use a simple analogy.
+
+Imagine you're preparing food:
+- **JDK** = Complete kitchen with all equipment.
+- **JRE** = Kitchen environment required to prepare food.
+- **JVM** = The actual cooking machine that executes the instructions.
+
+Their technical roles are:
+
+### JDK – Java Development Kit
+
+Used by developers to develop Java applications.
+
+It includes:
+- Java compiler (\`javac\`).
+- Java runtime components.
+- Development tools such as \`javadoc\` and \`jar\`.
+
+### JRE – Java Runtime Environment
+
+Traditionally, the JRE provides the environment needed to run Java applications, including the JVM and supporting libraries.
+
+### JVM – Java Virtual Machine
+
+The JVM executes Java bytecode.
+
+It handles:
+- Class loading.
+- Bytecode verification.
+- Execution.
+- Memory management.
+- Garbage collection.
+
+## 3. How Java code executes
+
+{{diagram:exec-pipeline}}
+
+Let's understand with an actual example.
+
+### Step 1: Create a file named Main.java
+
+\`\`\`java
+public class Main {
 
     public static void main(String[] args) {
-        // Run 1: Cold execution (Interpreter + early JIT)
-        long startCold = System.nanoTime();
-        long r1 = calculatePayrollBatch();
-        long coldMs = (System.nanoTime() - startCold) / 1_000_000;
 
-        // Warm up the hot method so JIT compiles it to native machine code
-        for (int i = 0; i < 20; i++) {
-            calculatePayrollBatch();
-        }
+        int a = 10;
+        int b = 20;
 
-        // Run 2: Warm execution (JIT-compiled native code)
-        long startWarm = System.nanoTime();
-        long r2 = calculatePayrollBatch();
-        long warmMs = (System.nanoTime() - startWarm) / 1_000_000;
+        int result = a + b;
 
-        System.out.println("Cold run: " + coldMs + " ms (result=" + r1 + ")");
-        System.out.println("Warm run: " + warmMs + " ms (result=" + r2 + ")");
+        System.out.println(result);
     }
-}`,
-            output: `Cold run: 18 ms (result=29999997)
-Warm run: 4 ms (result=29999997)`,
-          },
-          {
-            type: "p",
-            html: "<strong>Why did the exact same method get ~4× faster?</strong> During the warmup loop, the JVM detected that <code>calculatePayrollBatch()</code> was a hot method and used the <strong>JIT Compiler</strong> to translate its bytecode once into native CPU instructions.",
-          },
-        ],
-      },
-      {
-        shortTitle: "Comparisons",
-        title: "Comparison Tables",
-        blocks: [
-          {
-            type: "table",
-            caption: "JDK vs. JRE vs. JVM",
-            headers: ["Feature", "JDK", "JRE", "JVM"],
-            rows: [
-              ["Full Name", "Java Development Kit", "Java Runtime Environment", "Java Virtual Machine"],
-              ["Primary Role", "Develop, compile & debug Java apps", "Run compiled Java apps", "Load, verify & execute bytecode"],
-              ["Contains", "JRE + Dev Tools (<code>javac</code>, <code>jar</code>, <code>javap</code>)", "JVM + Core Libraries (<code>java.lang</code>, <code>java.util</code>)", "ClassLoader, Memory, Interpreter, JIT, GC"],
-              ["Platform-Dependent?", "Yes (OS-specific installer)", "Yes (OS-specific runtime)", "Yes (OS-specific implementation)"],
-              ["Who Needs It?", "Developers & CI build pipelines", "Production servers running JARs", "Bundled inside JRE / JDK"],
-            ],
-          },
-          {
-            type: "table",
-            caption: "javac Compiler vs. JVM Interpreter vs. JIT Compiler",
-            headers: ["Aspect", "javac Compiler", "JVM Interpreter", "JIT Compiler"],
-            rows: [
-              ["Lives Inside", "JDK", "JVM", "JVM"],
-              ["When It Runs", "Build / compile time", "Immediately at startup", "At runtime on hot methods/loops"],
-              ["Input → Output", "<code>.java</code> → <code>.class</code> bytecode", "Bytecode → executed line by line", "Hot bytecode → native machine code"],
-              ["Main Strength", "Syntax/type checking + portability", "Instant startup latency", "Peak long-running throughput"],
-            ],
-          },
-          {
-            type: "table",
-            caption: "C / C++ Native Compilation vs. Java Architecture",
-            headers: ["Dimension", "C / C++", "Java"],
-            rows: [
-              ["Compiler Output", "OS-specific binary (<code>.exe</code> / ELF)", "Platform-independent Bytecode (<code>.class</code> / <code>.jar</code>)"],
-              ["Portability", "Must recompile per OS/CPU", "Write & compile once, run on any JVM"],
-              ["Memory Cleanup", "Manual allocation & deallocation", "Automatic via JVM Garbage Collector"],
-            ],
-          },
-        ],
-      },
-      {
-        shortTitle: "Spring Boot Link",
-        title: "Real-World Spring Boot Connection",
-        blocks: [
-          {
-            type: "p",
-            html: "In our capstone <strong>Employee Management REST API</strong>, Java Architecture directly shapes how we build, ship, and tune production services:",
-          },
-          {
-            type: "ol",
-            items: [
-              "<strong>Local Build & CI (Needs JDK):</strong> Running <code>mvn clean package</code> invokes the JDK's <code>javac</code> compiler to turn your controllers, services, and repositories into <code>.class</code> bytecode inside a single executable Fat JAR (<code>employee-api.jar</code>).",
-              "<strong>Cross-Platform Production Deployment:</strong> You compile on Windows or macOS, then run the exact same <code>employee-api.jar</code> on Linux cloud servers via <code>java -jar employee-api.jar</code>.",
-              "<strong>Multi-Stage Docker Builds:</strong> Build with a full JDK image, then copy only the compiled JAR into a lean JRE image for production — reducing container size and attack surface.",
-              "<strong>JIT Warmup on Live Endpoints:</strong> Initial calls to <code>GET /api/employees</code> right after deploy can take ~80 ms, then drop to ~4 ms once JIT compiles the hot Spring MVC, Jackson, and Hibernate paths.",
-            ],
-          },
-          {
-            type: "code",
-            lang: "dockerfile",
-            filename: "Dockerfile (Multi-Stage JDK Build -> JRE Runtime)",
-            code: `# Stage 1: Compile with JDK (includes javac)
-FROM eclipse-temurin:21-jdk AS build
-WORKDIR /app
-COPY . .
-RUN ./mvnw package -DskipTests
+}
+\`\`\`
 
-# Stage 2: Run with lean JRE (no dev compilers in production)
-FROM eclipse-temurin:21-jre
-WORKDIR /app
-COPY --from=build /app/target/employee-api.jar app.jar
-ENTRYPOINT ["java", "-jar", "app.jar"]`,
-          },
-        ],
-      },
-    ],
+### Step 2: Compile the Java file
 
-    commonMistakes: [
-      "<strong>Myth: 'The JVM is platform-independent.'</strong> Bytecode (<code>.class</code>) is platform-independent, whereas the <strong>JVM is platform-dependent</strong> (Windows JVM for Windows, Linux JVM for Linux).",
-      "<strong>Running <code>java EmployeeApp.class</code>:</strong> Always omit <code>.class</code> when executing — run <code>java EmployeeApp</code>, otherwise the JVM throws <code>ClassNotFoundException</code>.",
-      "<strong>Thinking Java is purely interpreted:</strong> Java is hybrid — <code>javac</code> compiles to bytecode, and the JVM runs both an Interpreter and a JIT compiler.",
-      "<strong>Trying to compile with a JRE:</strong> A JRE cannot compile <code>.java</code> files because <code>javac</code> only exists inside the JDK.",
-    ],
+\`\`\`bash
+javac Main.java
+\`\`\`
 
-    interviewQuestions: [
-      {
-        q: "What is the difference between JDK, JRE, and JVM?",
-        a: "<strong>JDK</strong> is the complete development kit (JRE + dev tools like <code>javac</code>). <strong>JRE</strong> is the runtime environment to run compiled apps (JVM + standard libraries). <strong>JVM</strong> is the execution engine that loads, verifies, and executes bytecode.",
-      },
-      {
-        q: "Why is Java called platform-independent, and is the JVM also platform-independent?",
-        a: "Java compiles into OS-neutral <code>.class</code> bytecode that runs on any OS with a JVM. The <strong>JVM itself is platform-dependent</strong> because it translates bytecode into native instructions for that specific OS and CPU.",
-      },
-      {
-        q: "What is Bytecode, and which tool creates it?",
-        a: "Bytecode is an intermediate instruction set stored in <code>.class</code> files (prefixed with magic bytes <code>0xCAFEBABE</code>). It is produced by the JDK's <code>javac</code> compiler and consumed by the JVM.",
-      },
-      {
-        q: "What is the JIT Compiler and what problem does it solve?",
-        a: "The Just-In-Time (JIT) compiler lives inside the JVM. Interpreting bytecode repeatedly is slow, so JIT profiles hot methods/loops at runtime and compiles them directly into native CPU machine code for high throughput.",
-      },
-      {
-        q: "Is Java a compiled language or an interpreted language?",
-        a: "Both (hybrid). <code>javac</code> compiles source code to bytecode ahead of execution; at runtime the JVM begins by interpreting bytecode and uses the JIT compiler to compile hot paths to native machine code.",
-      },
-      {
-        q: "What happens step by step when you execute java EmployeeApp?",
-        a: "The OS launches a JVM process → ClassLoader loads <code>EmployeeApp.class</code> → Bytecode Verifier validates safety → JVM sets up Heap, Stack, and Metaspace → Execution Engine (Interpreter + JIT) invokes <code>public static void main(String[] args)</code>.",
-      },
-      {
-        q: "Can you run a Java application on a machine with only JRE? Can you compile on it?",
-        a: "Yes, you can run compiled <code>.class</code> or <code>.jar</code> files using a JRE. No, you cannot compile <code>.java</code> source files without the JDK's <code>javac</code> compiler.",
-      },
-      {
-        q: "What is the role of the Bytecode Verifier inside the JVM?",
-        a: "Before running loaded bytecode, it verifies type safety, stack bounds, and access rules, preventing malformed or malicious bytecode from corrupting JVM memory.",
-      },
-      {
-        q: "Why do Spring Boot APIs sometimes show slower latency on the first few requests after startup?",
-        a: "Because of <strong>JVM/JIT warmup</strong> (plus lazy class loading and DB pool initialization). Once traffic warms up hot endpoints, JIT compiles them into native instructions and response times drop sharply.",
-      },
-      {
-        q: "Why do Spring Boot Docker builds use a JDK image to build and a JRE image to run?",
-        a: "Compiling with Maven/<code>javac</code> requires the JDK in the build stage, while production only runs <code>java -jar app.jar</code>. Shipping a JRE runtime cuts image size and removes unnecessary build tools from production.",
-      },
-    ],
+This creates:
 
-    exercises: [
-      {
-        title: "Spot and Fix the Command Error",
-        difficulty: "Easy",
-        blocks: [
-          {
-            type: "p",
-            html: "A junior developer wrote <code>PayrollService.java</code> and ran:",
-          },
-          {
-            type: "code",
-            lang: "bash",
-            code: `java PayrollService.java
-javac PayrollService.class`,
-          },
-          {
-            type: "ol",
-            items: [
-              "What is wrong with the order and usage of these two commands?",
-              "Write the exact two commands to compile and run <code>PayrollService.java</code> properly.",
-            ],
-          },
-        ],
-      },
-      {
-        title: "Verify Your Local Java Runtime",
-        difficulty: "Easy–Medium",
-        blocks: [
-          {
-            type: "p",
-            html: "Write a class named <code>EnvCheck.java</code> that prints your target project (<code>Employee Management API</code>), <code>java.version</code>, <code>java.vm.name</code>, and <code>os.name</code>. Compile it with <code>javac</code>, inspect the generated <code>.class</code> file, and run it with <code>java</code>.",
-          },
-        ],
-      },
-      {
-        title: "Predict What Happens & Explain Why",
-        difficulty: "Medium",
-        blocks: [
-          {
-            type: "ul",
-            items: [
-              "<strong>Scenario A:</strong> You copy <code>EmployeeApp.class</code> compiled on Windows onto a Linux server with a Linux JRE and run <code>java EmployeeApp</code>.",
-              "<strong>Scenario B:</strong> On that same JRE-only Linux server, you copy <code>EmployeeApp.java</code> and run <code>javac EmployeeApp.java</code>.",
-              "<strong>Scenario C:</strong> On your laptop after compiling successfully, you run <code>java EmployeeApp.class</code>.",
-            ],
-          },
-        ],
-      },
-      {
-        title: "Spring Boot Docker & Latency Diagnosis",
-        difficulty: "Real-World",
-        blocks: [
-          {
-            type: "ol",
-            items: [
-              "Your DevOps engineer switches the production Docker runtime stage from <code>temurin:21-jdk</code> to <code>temurin:21-jre</code> and the image shrinks by ~180 MB. Does the Spring Boot API lose runtime performance? Why or why not?",
-              "During a load test right after deployment, the first 50 calls average <code>95 ms</code> while requests 500–5,000 average <code>6 ms</code>. Which JVM component primarily explains this speedup?",
-            ],
-          },
-        ],
-      },
-    ],
+\`\`\`text
+Main.class
+\`\`\`
 
+### Step 3: Execute the compiled code
+
+\`\`\`bash
+java Main
+\`\`\`
+
+Output:
+
+\`\`\`text
+30
+\`\`\`
+
+Notice the difference:
+- \`javac Main.java\` → compiles the code.
+- \`java Main\` → executes the compiled class.
+
+## 4. Why is Java platform-independent?
+
+You may have heard:
+
+> "Write Once, Run Anywhere."
+
+Suppose you compile your Java application on Windows.
+
+The compiler generates bytecode (\`.class\` files).
+
+That bytecode can run on Linux or macOS too, provided a compatible JVM is available.
+
+{{diagram:wora-flow}}
+
+**Important:** Java bytecode is platform-independent, but the JVM implementation is platform-specific.
+
+## 5. What happens inside the JVM?
+
+There are three particularly important components to understand initially.
+
+| Component | Responsibility |
+| --- | --- |
+| Class Loader | Loads compiled classes into the JVM |
+| Bytecode Verifier | Checks bytecode validity and safety |
+| Execution Engine | Executes bytecode using interpretation and JIT compilation |
+
+### What is JIT?
+
+JIT stands for Just-In-Time compiler.
+
+It improves performance by compiling frequently executed bytecode into native machine code at runtime.
+
+For example, imagine a method gets called thousands of times. The JVM can optimise frequently executed code so it runs faster.
+
+We'll revisit this when studying JVM internals.
+
+## 6. How does this connect to Spring Boot?
+
+Suppose you create a Spring Boot application.
+
+You execute:
+
+\`\`\`bash
+java -jar employee-management.jar
+\`\`\`
+
+What happens?
+1. Java launches the JVM.
+2. JVM loads the application's classes and dependencies.
+3. Spring Boot starts its application context.
+4. Spring creates and configures required beans.
+5. Your application starts accepting HTTP requests.
+
+This is why understanding Java execution is useful before learning Spring Boot.
+
+## Topic 1 – Interview preparation
+
+Here are five questions you should be able to answer.
+1. What is the difference between JDK, JRE and JVM?
+2. Why is Java called platform-independent?
+3. What is bytecode?
+4. What is the difference between \`javac\` and \`java\`?
+5. What is JIT compilation?
+
+## Practical task
+
+If you have JDK installed on your Windows laptop, open Command Prompt and execute:
+
+\`\`\`bash
+java -version
+javac -version
+\`\`\`
+
+Both commands should display their installed versions.
+
+Then create and run the \`Main.java\` example from this lesson.`,
     quiz: {
-      title: "Topic 1 Assessment — Java Architecture",
+      title: "Topic 1 assessment",
       questions: [
         {
-          prompt:
-            "You compiled EmployeeApp.java into EmployeeApp.class on Windows. What must be installed on a Linux production server to run that .class file?",
-          options: [
-            "The Windows JVM",
-            "A Linux JRE (which includes the Linux JVM)",
-            "Only the javac compiler",
-            "The original EmployeeApp.java source file",
-          ],
+          prompt: "Which component actually executes Java bytecode?",
+          options: ["JDK", "JVM", "JRE", "Javac"],
           correct: 1,
-          explanation:
-            "Bytecode (.class) is platform-independent, so no recompilation is required. You just need a Linux-specific JRE/JVM to execute it on Linux.",
+          explanation: "The JVM loads and executes Java bytecode."
         },
         {
-          prompt: "Which relationship accurately describes JDK, JRE, and JVM?",
+          prompt: "Which command compiles Main.java?",
+          options: ["java Main", "javac Main.java", "run Main.java", "compile Main"],
+          correct: 1,
+          explanation: "javac is the Java compiler."
+        },
+        {
+          prompt: "Why is Java platform-independent?",
           options: [
-            "JVM = JRE + javac compiler",
-            "JRE = JDK + Development Tools",
-            "JDK = JRE + Development Tools, and JRE = JVM + Core Libraries",
-            "JDK, JRE, and JVM are completely unrelated tools",
+            "Java doesn't use memory",
+            "Java code runs without an OS",
+            "Bytecode can run on compatible platform-specific JVMs",
+            "Java only runs on Linux"
           ],
           correct: 2,
-          explanation:
-            "JDK wraps JRE plus dev tools (javac, jar, jdb). Inside the JRE live the JVM and Java's standard class libraries.",
+          explanation: "The same bytecode can run on different operating systems using compatible JVMs."
         },
         {
-          prompt: "Why does the JVM include a JIT (Just-In-Time) Compiler alongside the Interpreter?",
+          prompt: "What does JIT do?",
           options: [
-            "To convert .java source code into .class bytecode",
-            "To compile frequently executed ('hot') bytecode at runtime into fast native machine code",
-            "To validate syntax before compilation",
-            "To replace Garbage Collection",
+            "Writes source code",
+            "Optimises frequently executed code at runtime",
+            "Creates database tables",
+            "Loads Java libraries"
           ],
           correct: 1,
-          explanation:
-            "Interpreting bytecode every time is slower. JIT detects hot loops/methods and compiles them once into native CPU instructions.",
+          explanation: "JIT compiles frequently executed bytecode into native machine code."
         },
         {
-          prompt: "What does running 'javac Employee.java' produce when there are no errors?",
-          options: [
-            "An OS-specific executable like Employee.exe",
-            "A platform-independent bytecode file named Employee.class",
-            "Native machine code directly loaded into CPU registers",
-            "A running Spring Boot Tomcat server",
-          ],
-          correct: 1,
-          explanation:
-            "javac (part of the JDK) compiles human-readable .java source code into intermediate .class bytecode for the JVM.",
-        },
-        {
-          prompt:
-            "Why do Spring Boot Docker setups often use a JDK in the build stage and only a JRE in the production image?",
-          options: [
-            "Spring Boot refuses to start if javac is installed",
-            "Production only runs compiled .jar bytecode, so a JRE keeps images smaller and reduces attack surface",
-            "JRE executes bytecode twice as fast as JDK",
-            "JDK does not contain a JVM",
-          ],
-          correct: 1,
-          explanation:
-            "Build stages need javac from the JDK, while production containers only execute 'java -jar app.jar' on the runtime.",
-        },
-      ],
-    },
+          prompt: "Which file is produced after compiling Main.java?",
+          options: ["Main.exe", "Main.txt", "Main.class", "Main.jar"],
+          correct: 2,
+          explanation: "The Java compiler produces a .class bytecode file."
+        }
+      ]
+    }
   });
 })();

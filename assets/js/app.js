@@ -35,7 +35,7 @@
 
   let activeCourseId = null;
   let activeTopicId = null; // null means Course Overview
-  let expandedModules = new Set(["m01"]);
+  let expandedModules = new Set(["m01", "m02", "m03"]);
   let filterQuery = "";
 
   function isMobile() {

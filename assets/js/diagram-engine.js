@@ -392,12 +392,171 @@
     return frame;
   }
 
+  function renderFlowDiagram(cfg) {
+    const figure = document.createElement("figure");
+    figure.className = "diagram-frame";
+
+    if (cfg.title) {
+      const head = document.createElement("div");
+      head.className = "diagram-header";
+      head.innerHTML =
+        '<div><h3 class="diagram-title">' +
+        escapeHtml(cfg.title) +
+        "</h3>" +
+        (cfg.subtitle ? '<p class="diagram-sub">' + escapeHtml(cfg.subtitle) + "</p>" : "") +
+        "</div>";
+      figure.appendChild(head);
+    }
+
+    const col = document.createElement("div");
+    col.className = cfg.direction === "row" ? "vflow-row" : "vflow-col";
+
+    (cfg.steps || []).forEach((step, idx) => {
+      if (idx > 0 && !step.noArrow) {
+        const arrow = document.createElement("div");
+        arrow.className = "vflow-arrow";
+        const sym = cfg.direction === "row" ? "→" : "↓";
+        arrow.innerHTML =
+          '<span aria-hidden="true">' +
+          sym +
+          "</span>" +
+          (step.edgeLabel ? '<span class="vflow-pill">' + escapeHtml(step.edgeLabel) + "</span>" : "");
+        col.appendChild(arrow);
+      }
+
+      if (step.grid) {
+        const grid = document.createElement("div");
+        const cols = Math.min(5, Math.max(2, step.cols || step.grid.length));
+        grid.className = "vgrid vgrid-" + cols;
+        step.grid.forEach((cell) => {
+          const card = document.createElement("div");
+          card.className = "vgrid-card" + (cell.tone ? " tone-" + cell.tone : "");
+          card.innerHTML =
+            (cell.kicker ? '<div class="vgrid-card-kicker">' + escapeHtml(cell.kicker) + "</div>" : "") +
+            '<div class="vgrid-card-val">' + escapeHtml(cell.title || cell.val || "") + "</div>" +
+            (cell.sub ? '<div class="vgrid-card-sub">' + escapeHtml(cell.sub) + "</div>" : "");
+          grid.appendChild(card);
+        });
+        col.appendChild(grid);
+      } else {
+        const box = document.createElement("div");
+        box.className = "vflow-box" + (step.tone ? " tone-" + step.tone : "");
+        box.innerHTML =
+          (step.kicker ? '<div class="vgrid-card-kicker">' + escapeHtml(step.kicker) + "</div>" : "") +
+          '<div class="vflow-box-title">' + escapeHtml(step.title) + "</div>" +
+          (step.sub ? '<div class="vflow-box-sub">' + escapeHtml(step.sub) + "</div>" : "");
+        col.appendChild(box);
+      }
+    });
+
+    figure.appendChild(col);
+
+    if (cfg.caption) {
+      const cap = document.createElement("figcaption");
+      cap.className = "vcaption";
+      cap.textContent = cfg.caption;
+      figure.appendChild(cap);
+    }
+
+    return figure;
+  }
+
+  function renderGridDiagram(cfg) {
+    const figure = document.createElement("figure");
+    figure.className = "diagram-frame";
+
+    if (cfg.title) {
+      const head = document.createElement("div");
+      head.className = "diagram-header";
+      head.innerHTML =
+        '<div><h3 class="diagram-title">' +
+        escapeHtml(cfg.title) +
+        "</h3>" +
+        (cfg.subtitle ? '<p class="diagram-sub">' + escapeHtml(cfg.subtitle) + "</p>" : "") +
+        "</div>";
+      figure.appendChild(head);
+    }
+
+    const cols = Math.min(5, Math.max(2, cfg.cols || (cfg.items ? cfg.items.length : 3)));
+    const grid = document.createElement("div");
+    grid.className = "vgrid vgrid-" + cols;
+
+    (cfg.items || []).forEach((item) => {
+      const card = document.createElement("div");
+      card.className = "vgrid-card" + (item.tone ? " tone-" + item.tone : "");
+      card.innerHTML =
+        (item.kicker ? '<div class="vgrid-card-kicker">' + escapeHtml(item.kicker) + "</div>" : "") +
+        '<div class="vgrid-card-val">' + escapeHtml(item.title || item.val || "") + "</div>" +
+        (item.sub ? '<div class="vgrid-card-sub">' + escapeHtml(item.sub) + "</div>" : "");
+      grid.appendChild(card);
+    });
+
+    figure.appendChild(grid);
+
+    if (cfg.caption) {
+      const cap = document.createElement("figcaption");
+      cap.className = "vcaption";
+      cap.textContent = cfg.caption;
+      figure.appendChild(cap);
+    }
+
+    return figure;
+  }
+
+  function renderSummaryListDiagram(cfg) {
+    const figure = document.createElement("figure");
+    figure.className = "diagram-frame";
+
+    if (cfg.title) {
+      const head = document.createElement("div");
+      head.className = "diagram-header";
+      head.innerHTML =
+        '<div><h3 class="diagram-title">' + escapeHtml(cfg.title) + "</h3></div>";
+      figure.appendChild(head);
+    }
+
+    const list = document.createElement("div");
+    list.className = "vsummary-list";
+    (cfg.items || []).forEach((item) => {
+      const row = document.createElement("div");
+      row.className = "vsummary-row";
+      row.innerHTML =
+        '<div class="vsummary-left"><strong>' +
+        escapeHtml(item.title) +
+        "</strong><span>" +
+        escapeHtml(item.desc || "") +
+        "</span></div>" +
+        (item.badge ? '<span class="kind-badge kind-interface">' + escapeHtml(item.badge) + "</span>" : "");
+      list.appendChild(row);
+    });
+
+    figure.appendChild(list);
+
+    if (cfg.caption) {
+      const cap = document.createElement("figcaption");
+      cap.className = "vcaption";
+      cap.textContent = cfg.caption;
+      figure.appendChild(cap);
+    }
+
+    return figure;
+  }
+
   function renderDiagram(cfg) {
     if (cfg.type === "hierarchy") {
       return renderHierarchyDiagram(cfg);
     }
     if (cfg.type === "java-architecture") {
       return renderJavaArchitectureWidget(cfg);
+    }
+    if (cfg.type === "flow") {
+      return renderFlowDiagram(cfg);
+    }
+    if (cfg.type === "grid") {
+      return renderGridDiagram(cfg);
+    }
+    if (cfg.type === "summary-list") {
+      return renderSummaryListDiagram(cfg);
     }
     return document.createElement("div");
   }

@@ -1873,3 +1873,265 @@ code {
   justify-content: space-between;
   gap: 10px;
 }
+
+/* ==========================================================================
+   Verbatim Markdown Editorial Body & Visual Diagram Primitives
+   ========================================================================== */
+
+.md-body > h2 {
+  font-family: var(--font-serif);
+  font-size: 1.5rem;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+  color: var(--text-primary);
+  margin: 36px 0 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-subtle);
+  scroll-margin-top: 76px;
+}
+
+.md-body > h2:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.md-body > h3 {
+  font-family: var(--font-sans);
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 24px 0 10px;
+  scroll-margin-top: 76px;
+}
+
+.md-body > h4 {
+  font-family: var(--font-sans);
+  font-size: 0.94rem;
+  font-weight: 600;
+  color: var(--accent);
+  margin: 18px 0 8px;
+}
+
+.md-body p {
+  margin: 0 0 13px;
+  color: var(--text-secondary);
+  line-height: 1.72;
+}
+
+.md-body p strong,
+.md-body li strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.md-body ul,
+.md-body ol {
+  margin: 0 0 15px;
+  padding-left: 22px;
+  color: var(--text-secondary);
+}
+
+.md-body li {
+  margin-bottom: 6px;
+  line-height: 1.66;
+}
+
+.md-body hr {
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+  margin: 28px 0;
+}
+
+.md-body blockquote {
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  padding: 14px 16px;
+  margin: 16px 0;
+}
+
+.md-body blockquote p:last-child {
+  margin-bottom: 0;
+}
+
+/* Visual Diagram Primitives (Flow, Grid, Array Cells, Summary List) */
+.vflow-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.vflow-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.vflow-box {
+  min-width: 160px;
+  max-width: 100%;
+  padding: 10px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-canvas);
+  text-align: center;
+}
+
+.vflow-box.tone-accent {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+
+.vflow-box.tone-success {
+  border-color: rgba(107, 175, 141, 0.45);
+  background: var(--success-soft);
+}
+
+.vflow-box.tone-info {
+  border-color: rgba(123, 163, 201, 0.45);
+  background: var(--kind-interface-soft);
+}
+
+.vflow-box.tone-warn {
+  border-color: rgba(214, 164, 92, 0.45);
+  background: var(--warning-soft);
+}
+
+.vflow-box-title {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.vflow-box-sub {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  margin-top: 3px;
+}
+
+.vflow-arrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.vflow-pill {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+}
+
+.vgrid {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+}
+
+.vgrid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.vgrid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.vgrid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.vgrid-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+
+@media (max-width: 640px) {
+  .vgrid-3, .vgrid-4, .vgrid-5 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .vgrid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.vgrid-card {
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-canvas);
+  text-align: center;
+}
+
+.vgrid-card.tone-accent {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+
+.vgrid-card.tone-success {
+  border-color: rgba(107, 175, 141, 0.45);
+  background: var(--success-soft);
+}
+
+.vgrid-card.tone-info {
+  border-color: rgba(123, 163, 201, 0.45);
+  background: var(--kind-interface-soft);
+}
+
+.vgrid-card-kicker {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+.vgrid-card-val {
+  font-family: var(--font-mono);
+  font-size: 0.96rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.vgrid-card-sub {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+
+.vsummary-list {
+  display: grid;
+  gap: 8px;
+}
+
+.vsummary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-canvas);
+}
+
+.vsummary-left strong {
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.88rem;
+}
+
+.vsummary-left span {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.vcaption {
+  margin-top: 12px;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  text-align: center;
+}
