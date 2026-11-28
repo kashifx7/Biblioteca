@@ -1,0 +1,819 @@
+(function () {
+  "use strict";
+
+  const {
+    escapeHtml,
+    highlightCode,
+    renderDiagram,
+    renderQuiz,
+    isTopicCompleted,
+    toggleTopicCompleted,
+  } = window.Biblioteca;
+
+  function renderRichBlocks(blocks) {
+    const frag = document.createDocumentFragment();
+
+    (blocks || []).forEach((block) => {
+      if (block.type === "p") {
+        const p = document.createElement("p");
+        p.innerHTML = block.html;
+        frag.appendChild(p);
+      } else if (block.type === "h3") {
+        const h3 = document.createElement("h3");
+        h3.textContent = block.text;
+        frag.appendChild(h3);
+      } else if (block.type === "ul" || block.type === "ol") {
+        const list = document.createElement(block.type);
+        (block.items || []).forEach((itemHtml) => {
+          const li = document.createElement("li");
+          li.innerHTML = itemHtml;
+          list.appendChild(li);
+        });
+        frag.appendChild(list);
+      } else if (block.type === "callout") {
+        const box = document.createElement("div");
+        box.className = "callout" + (block.variant ? " callout-" + block.variant : "");
+        if (block.title) {
+          const t = document.createElement("div");
+          t.className = "callout-title";
+          t.textContent = block.title;
+          box.appendChild(t);
+        }
+        if (block.html) {
+          const p = document.createElement("p");
+          p.innerHTML = block.html;
+          box.appendChild(p);
+        }
+        if (block.items) {
+          const ul = document.createElement("ul");
+          block.items.forEach((it) => {
+            const li = document.createElement("li");
+            li.innerHTML = it;
+            ul.appendChild(li);
+          });
+          box.appendChild(ul);
+        }
+        frag.appendChild(box);
+      } else if (block.type === "code") {
+        frag.appendChild(renderCodeCard(block));
+      } else if (block.type === "table") {
+        frag.appendChild(renderTable(block));
+      } else if (block.type === "diagram") {
+        frag.appendChild(renderDiagram(block.config));
+      }
+    });
+
+    return frag;
+  }
+
+  function renderCodeCard(block) {
+    const card = document.createElement("div");
+    card.className = "code-card";
+
+    const head = document.createElement("div");
+    head.className = "code-header";
+
+    const left = document.createElement("div");
+    left.className = "code-title-group";
+    left.innerHTML =
+      '<span class="code-lang">' +
+      escapeHtml(block.lang || "text") +
+      "</span>" +
+      (block.filename ? '<span class="code-filename">' + escapeHtml(block.filename) + "</span>" : "");
+
+    const copyBtn = document.createElement("button");
+    copyBtn.type = "button";
+    copyBtn.className = "copy-btn";
+    copyBtn.textContent = "Copy";
+    copyBtn.addEventListener("click", () => {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(block.code).then(() => {
+          copyBtn.textContent = "Copied";
+          setTimeout(() => {
+            copyBtn.textContent = "Copy";
+          }, 1400);
+        });
+      }
+    });
+
+    head.append(left, copyBtn);
+    card.appendChild(head);
+
+    const pre = document.createElement("pre");
+    pre.className = "code-pre";
+    const codeEl = document.createElement("code");
+    codeEl.innerHTML = highlightCode(block.code, block.lang);
+    pre.appendChild(codeEl);
+    card.appendChild(pre);
+
+    if (block.output) {
+      const out = document.createElement("div");
+      out.className = "output-panel";
+      out.innerHTML =
+        '<div class="output-label">Expected Output</div><pre class="output-pre">' +
+        escapeHtml(block.output) +
+        "</pre>";
+      card.appendChild(out);
+    }
+
+    return card;
+  }
+
+  function renderTable(block) {
+    const wrap = document.createElement("div");
+    wrap.className = "table-wrap";
+
+    const table = document.createElement("table");
+    table.className = "data-table";
+
+    if (block.caption) {
+      const cap = document.createElement("caption");
+      cap.textContent = block.caption;
+      table.appendChild(cap);
+    }
+
+    const thead = document.createElement("thead");
+    const hr = document.createElement("tr");
+    (block.headers || []).forEach((h) => {
+      const th = document.createElement("th");
+      th.scope = "col";
+      th.textContent = h;
+      hr.appendChild(th);
+    });
+    thead.appendChild(hr);
+    table.appendChild(thead);
+
+    const tbody = document.createElement("tbody");
+    (block.rows || []).forEach((row) => {
+      const tr = document.createElement("tr");
+      row.forEach((cell) => {
+        const td = document.createElement("td");
+        td.innerHTML = cell;
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+
+    wrap.appendChild(table);
+    return wrap;
+  }
+
+  function renderOverview(container, course, onOpenTopic) {
+    container.innerHTML = "";
+
+    const allTopics = course.modules.flatMap((m) => m.topics.map((t) => ({ ...t, module: m })));
+    const readyTopics = allTopics.filter((t) => Boolean(t.file));
+    const completedCount = allTopics.filter((t) => isTopicCompleted(course.id, t.id)).length;
+    const firstReady = readyTopics[0] || allTopics[0];
+
+    const header = document.createElement("header");
+    header.className = "lesson-header";
+    header.innerHTML =
+      '<div class="lesson-kicker-row">' +
+      '<span class="lesson-kicker">Course Roadmap · ' + escapeHtml(course.level) + "</span>" +
+      '<div class="lesson-meta-pills">' +
+      '<span class="meta-pill">' + course.modules.length + " Modules</span>" +
+      '<span class="meta-pill">' + allTopics.length + " Topics</span>" +
+      "</div>" +
+      "</div>" +
+      '<h1 id="main-heading" tabindex="-1" class="lesson-title">' + escapeHtml(course.title) + "</h1>" +
+      '<p class="lesson-lead">' + escapeHtml(course.description) + "</p>";
+
+    const actions = document.createElement("div");
+    actions.className = "lesson-actions";
+    if (firstReady) {
+      const cta = document.createElement("button");
+      cta.type = "button";
+      cta.className = "primary-btn";
+      cta.textContent = "Start Topic " + firstReady.number + ": " + firstReady.title + " →";
+      cta.addEventListener("click", () => onOpenTopic(firstReady.id));
+      actions.appendChild(cta);
+    }
+    header.appendChild(actions);
+    container.appendChild(header);
+
+    const stats = document.createElement("div");
+    stats.className = "overview-stats";
+    stats.innerHTML =
+      '<div class="stat-card"><div class="stat-value">' + allTopics.length + '</div><div class="stat-label">Planned Topics</div></div>' +
+      '<div class="stat-card"><div class="stat-value">' + readyTopics.length + '</div><div class="stat-label">Published Lessons</div></div>' +
+      '<div class="stat-card"><div class="stat-value">' + completedCount + '</div><div class="stat-label">Completed</div></div>' +
+      '<div class="stat-card"><div class="stat-value">1</div><div class="stat-label">Capstone API</div></div>';
+    container.appendChild(stats);
+
+    if (course.capstone) {
+      const capBox = document.createElement("div");
+      capBox.className = "callout";
+      capBox.innerHTML =
+        '<div class="callout-title">Capstone Project — ' + escapeHtml(course.capstone.title) + "</div>" +
+        "<p>" + escapeHtml(course.capstone.summary) + "</p>" +
+        '<div class="chip-row">' +
+        course.capstone.stack.map((s) => '<span class="mini-chip">' + escapeHtml(s) + "</span>").join("") +
+        "</div>";
+      container.appendChild(capBox);
+    }
+
+    course.modules.forEach((mod) => {
+      const card = document.createElement("section");
+      card.className = "module-card";
+
+      const readyInMod = mod.topics.filter((t) => Boolean(t.file)).length;
+      const head = document.createElement("div");
+      head.className = "module-card-head";
+      head.innerHTML =
+        '<div>' +
+        '<div class="nav-module-kicker">Module ' + mod.number + "</div>" +
+        '<h2 class="module-card-title">' + escapeHtml(mod.title) + "</h2>" +
+        "</div>" +
+        '<span class="meta-pill">' + readyInMod + " / " + mod.topics.length + " published</span>";
+      card.appendChild(head);
+
+      const grid = document.createElement("div");
+      grid.className = "topic-chip-grid";
+
+      mod.topics.forEach((topic) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        const ready = Boolean(topic.file);
+        const done = isTopicCompleted(course.id, topic.id);
+        btn.className = "topic-row-btn" + (ready ? " is-ready" : "");
+        btn.innerHTML =
+          '<span><span class="nav-topic-num">' +
+          String(topic.number).padStart(2, "0") +
+          "</span> " +
+          escapeHtml(topic.title) +
+          "</span>" +
+          '<span style="font-family:var(--font-mono);font-size:0.7rem;color:' +
+          (done ? "var(--success)" : ready ? "var(--accent)" : "var(--text-muted)") +
+          '">' +
+          (done ? "Done" : ready ? "Read" : "Queued") +
+          "</span>";
+        btn.addEventListener("click", () => onOpenTopic(topic.id));
+        grid.appendChild(btn);
+      });
+
+      card.appendChild(grid);
+      container.appendChild(card);
+    });
+  }
+
+  function renderUpcoming(container, course, moduleObj, topicMeta, prevTopic, nextTopic, onOpenTopic) {
+    container.innerHTML = "";
+    const latestReady = course.modules
+      .flatMap((m) => m.topics)
+      .filter((t) => Boolean(t.file))
+      .slice(-1)[0];
+
+    const header = document.createElement("header");
+    header.className = "lesson-header";
+    header.innerHTML =
+      '<div class="lesson-kicker-row">' +
+      '<span class="lesson-kicker">Module ' + moduleObj.number + " · " + escapeHtml(moduleObj.title) + "</span>" +
+      '<span class="meta-pill">Queued in Roadmap</span>' +
+      "</div>" +
+      '<h1 id="main-heading" tabindex="-1" class="lesson-title">Topic ' + topicMeta.number + " — " + escapeHtml(topicMeta.title) + "</h1>" +
+      '<p class="lesson-lead">This topic is queued in your sequential learning roadmap and has not been generated yet. Type <code>next</code> in chat when you are ready to study it, and it will be added directly to the <code>Java-revevison</code> branch.</p>';
+
+    const actions = document.createElement("div");
+    actions.className = "lesson-actions";
+    if (latestReady) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "primary-btn";
+      btn.textContent = "Back to Topic " + latestReady.number + ": " + latestReady.title;
+      btn.addEventListener("click", () => onOpenTopic(latestReady.id));
+      actions.appendChild(btn);
+    }
+    header.appendChild(actions);
+    container.appendChild(header);
+
+    container.appendChild(renderPager(prevTopic, nextTopic, onOpenTopic));
+  }
+
+  function renderInlineMarkdown(text) {
+    const escaped = escapeHtml(text);
+    const codeStash = [];
+    const withCode = escaped.replace(/`([^`]+)`/g, (_, code) => {
+      const idx = codeStash.length;
+      codeStash.push("<code>" + code + "</code>");
+      return "\u0002C" + idx + "\u0002";
+    });
+    const formatted = withCode
+      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+      .replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, "$1<em>$2</em>");
+    return formatted.replace(/\u0002C(\d+)\u0002/g, (_, idx) => codeStash[Number(idx)]);
+  }
+
+  /**
+   * Parses verbatim Markdown content into clean editorial HTML + paired output code cards + inline diagrams.
+   */
+  function renderMarkdownBody(mdText, diagrams) {
+    const wrap = document.createElement("div");
+    wrap.className = "md-body";
+    const headings = [];
+
+    const lines = String(mdText || "").replace(/\r\n/g, "\n").split("\n");
+    let i = 0;
+    let lastCodeCard = null;
+    let pendingOutputLabel = null;
+
+    while (i < lines.length) {
+      const line = lines[i];
+      const trimmed = line.trim();
+
+      if (!trimmed) {
+        i++;
+        continue;
+      }
+
+      // Diagram placeholder: {{diagram:id}}
+      const diagMatch = trimmed.match(/^\{\{diagram:([a-zA-Z0-9_-]+)\}\}$/);
+      if (diagMatch && diagrams && diagrams[diagMatch[1]]) {
+        wrap.appendChild(renderDiagram(diagrams[diagMatch[1]]));
+        lastCodeCard = null;
+        pendingOutputLabel = null;
+        i++;
+        continue;
+      }
+
+      // Horizontal rule
+      if (/^---+$/.test(trimmed)) {
+        wrap.appendChild(document.createElement("hr"));
+        lastCodeCard = null;
+        pendingOutputLabel = null;
+        i++;
+        continue;
+      }
+
+      // Headings (##, ###, ####, #####) -> map cleanly onto h2/h3/h4 inside lesson
+      const hMatch = trimmed.match(/^(#{2,5})\s+(.*)$/);
+      if (hMatch) {
+        const level = hMatch[1].length;
+        const text = hMatch[2].trim();
+        const tag = level <= 2 ? "h2" : level === 3 ? "h3" : "h4";
+        const hEl = document.createElement(tag);
+        hEl.innerHTML = renderInlineMarkdown(text);
+        if (tag === "h2") {
+          const hid = "md-sec-" + (headings.length + 1);
+          hEl.id = hid;
+          headings.push({ id: hid, label: text.replace(/^\d+\.\s*/, "").slice(0, 28) });
+        }
+        wrap.appendChild(hEl);
+        lastCodeCard = null;
+        pendingOutputLabel = null;
+        i++;
+        continue;
+      }
+
+      // Fenced code blocks
+      const fenceMatch = trimmed.match(/^```([a-zA-Z0-9_-]*)$/);
+      if (fenceMatch) {
+        const lang = (fenceMatch[1] || "text").toLowerCase();
+        const codeLines = [];
+        i++;
+        while (i < lines.length && !lines[i].trim().startsWith("```")) {
+          codeLines.push(lines[i]);
+          i++;
+        }
+        if (i < lines.length) i++;
+        const codeStr = codeLines.join("\n");
+
+        // Pair Output: + ```text right onto the preceding code card
+        if (pendingOutputLabel && lastCodeCard && (lang === "text" || lang === "")) {
+          const out = document.createElement("div");
+          out.className = "output-panel";
+          out.innerHTML =
+            '<div class="output-label">' +
+            escapeHtml(pendingOutputLabel) +
+            '</div><pre class="output-pre">' +
+            escapeHtml(codeStr) +
+            "</pre>";
+          lastCodeCard.appendChild(out);
+          pendingOutputLabel = null;
+          continue;
+        }
+
+        const card = renderCodeCard({ lang, code: codeStr });
+        wrap.appendChild(card);
+        lastCodeCard = card;
+        pendingOutputLabel = null;
+        continue;
+      }
+
+      // Standalone Output: / Expected output: / Expected: label immediately preceding a code fence
+      if (/^(Output|Expected output|Expected):?$/i.test(trimmed)) {
+        let peek = i + 1;
+        while (peek < lines.length && !lines[peek].trim()) peek++;
+        if (peek < lines.length && lines[peek].trim().startsWith("```")) {
+          if (lastCodeCard) {
+            pendingOutputLabel = trimmed.replace(/:$/, "");
+            i++;
+            continue;
+          }
+        }
+      }
+
+      // Markdown tables
+      if (trimmed.startsWith("|") && i + 1 < lines.length && /^\|\s*[-:]+/.test(lines[i + 1].trim())) {
+        const parseRow = (rowStr) =>
+          rowStr
+            .trim()
+            .replace(/\\\|/g, "\u0003")
+            .replace(/^\|/, "")
+            .replace(/\|$/, "")
+            .split("|")
+            .map((c) => renderInlineMarkdown(c.trim().replace(/\u0003/g, "|")));
+
+        const headers = parseRow(trimmed).map((h) => h.replace(/<[^>]+>/g, ""));
+        i += 2; // skip header + separator
+        const rows = [];
+        while (i < lines.length && lines[i].trim().startsWith("|")) {
+          rows.push(parseRow(lines[i]));
+          i++;
+        }
+        wrap.appendChild(renderTable({ headers, rows }));
+        lastCodeCard = null;
+        pendingOutputLabel = null;
+        continue;
+      }
+
+      // Blockquote
+      if (trimmed.startsWith(">")) {
+        const bq = document.createElement("blockquote");
+        const bqLines = [];
+        while (i < lines.length && lines[i].trim().startsWith(">")) {
+          bqLines.push(lines[i].trim().replace(/^>\s?/, ""));
+          i++;
+        }
+        const p = document.createElement("p");
+        p.innerHTML = renderInlineMarkdown(bqLines.join(" "));
+        bq.appendChild(p);
+        wrap.appendChild(bq);
+        lastCodeCard = null;
+        pendingOutputLabel = null;
+        continue;
+      }
+
+      // Unordered list
+      if (/^[-*]\s+/.test(trimmed)) {
+        const ul = document.createElement("ul");
+        while (i < lines.length && /^[-*]\s+/.test(lines[i].trim())) {
+          const li = document.createElement("li");
+          li.innerHTML = renderInlineMarkdown(lines[i].trim().replace(/^[-*]\s+/, ""));
+          ul.appendChild(li);
+          i++;
+        }
+        wrap.appendChild(ul);
+        lastCodeCard = null;
+        pendingOutputLabel = null;
+        continue;
+      }
+
+      // Ordered list
+      if (/^\d+\.\s+/.test(trimmed)) {
+        const ol = document.createElement("ol");
+        while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
+          const li = document.createElement("li");
+          li.innerHTML = renderInlineMarkdown(lines[i].trim().replace(/^\d+\.\s+/, ""));
+          ol.appendChild(li);
+          i++;
+        }
+        wrap.appendChild(ol);
+        lastCodeCard = null;
+        pendingOutputLabel = null;
+        continue;
+      }
+
+      // Paragraph (accumulate contiguous normal lines)
+      const paraLines = [];
+      while (
+        i < lines.length &&
+        lines[i].trim() &&
+        !/^(#{2,5}\s|```|\||>|[-*]\s|\d+\.\s|---+$|\{\{diagram:)/.test(lines[i].trim())
+      ) {
+        paraLines.push(lines[i].trim());
+        i++;
+      }
+      const p = document.createElement("p");
+      p.innerHTML = paraLines.map((l) => renderInlineMarkdown(l)).join("<br>");
+      wrap.appendChild(p);
+      lastCodeCard = null;
+      pendingOutputLabel = null;
+    }
+
+    return { element: wrap, headings };
+  }
+
+  function renderLesson(container, course, moduleObj, topicMeta, lesson, prevTopic, nextTopic, callbacks) {
+    container.innerHTML = "";
+    const done = isTopicCompleted(course.id, topicMeta.id);
+
+    // 1. Lesson Header
+    const header = document.createElement("header");
+    header.className = "lesson-header";
+
+    header.innerHTML =
+      '<div class="lesson-kicker-row">' +
+      '<span class="lesson-kicker">Module ' + moduleObj.number + " · " + escapeHtml(moduleObj.title) + "</span>" +
+      '<div class="lesson-meta-pills">' +
+      '<span class="meta-pill">Topic ' + topicMeta.number + "</span>" +
+      (topicMeta.importance ? '<span class="meta-pill">' + escapeHtml(topicMeta.importance) + "</span>" : "") +
+      (lesson.readTime ? '<span class="meta-pill">' + escapeHtml(lesson.readTime) + "</span>" : "") +
+      "</div>" +
+      "</div>" +
+      '<h1 id="main-heading" tabindex="-1" class="lesson-title">' + escapeHtml(lesson.title) + "</h1>" +
+      (lesson.summary ? '<p class="lesson-lead">' + renderInlineMarkdown(lesson.summary) + "</p>" : "");
+
+    const actionRow = document.createElement("div");
+    actionRow.className = "lesson-actions";
+
+    const completeBtn = document.createElement("button");
+    completeBtn.type = "button";
+    completeBtn.className = "complete-toggle-btn" + (done ? " is-done" : "");
+    completeBtn.textContent = done ? "✓ Completed" : "Mark Topic Completed";
+    completeBtn.addEventListener("click", () => {
+      const nextState = toggleTopicCompleted(course.id, topicMeta.id);
+      completeBtn.classList.toggle("is-done", nextState);
+      completeBtn.textContent = nextState ? "✓ Completed" : "Mark Topic Completed";
+      callbacks.onProgressChange();
+    });
+
+    actionRow.appendChild(completeBtn);
+    header.appendChild(actionRow);
+    container.appendChild(header);
+
+    // Support verbatim Markdown lessons (exact ChatGPT content)
+    if (lesson.markdown) {
+      const parsed = renderMarkdownBody(lesson.markdown, lesson.diagrams);
+
+      // Build compact Section Jump Bar
+      if (parsed.headings.length || lesson.quiz || lesson.classHierarchy) {
+        const jumpBar = document.createElement("nav");
+        jumpBar.className = "section-jump-bar";
+        jumpBar.setAttribute("aria-label", "Lesson sections");
+
+        const entries = [];
+        if (lesson.classHierarchy) entries.push({ id: "sec-hierarchy", label: "Class / Interface Hierarchy" });
+        parsed.headings.forEach((h) => entries.push(h));
+        if (lesson.quiz) entries.push({ id: "sec-quiz", label: "Quick Knowledge Check" });
+
+        entries.forEach((entry) => {
+          const a = document.createElement("a");
+          a.href = "#" + entry.id;
+          a.className = "jump-pill";
+          a.textContent = entry.label;
+          a.addEventListener("click", (e) => {
+            e.preventDefault();
+            const target = document.getElementById(entry.id);
+            if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+          });
+          jumpBar.appendChild(a);
+        });
+        container.appendChild(jumpBar);
+      }
+
+      if (lesson.classHierarchy) {
+        const hSec = document.createElement("section");
+        hSec.className = "lesson-section";
+        hSec.id = "sec-hierarchy";
+        hSec.appendChild(renderDiagram(lesson.classHierarchy));
+        container.appendChild(hSec);
+      }
+
+      container.appendChild(parsed.element);
+
+      if (lesson.quiz) {
+        const qSec = document.createElement("section");
+        qSec.className = "lesson-section";
+        qSec.id = "sec-quiz";
+        qSec.style.marginTop = "36px";
+        qSec.appendChild(
+          renderQuiz(course.id, topicMeta.id, lesson.quiz, (score, total) => {
+            if (score >= Math.ceil(total * 0.6)) {
+              toggleTopicCompleted(course.id, topicMeta.id, true);
+              completeBtn.classList.add("is-done");
+              completeBtn.textContent = "✓ Completed";
+              callbacks.onProgressChange();
+            }
+          })
+        );
+        container.appendChild(qSec);
+      }
+
+      container.appendChild(renderPager(prevTopic, nextTopic, callbacks.onOpenTopic));
+      return;
+    }
+
+    // 2. Quick Section Jump Bar (structured format fallback)
+    const jumpBar = document.createElement("nav");
+    jumpBar.className = "section-jump-bar";
+    jumpBar.setAttribute("aria-label", "Lesson sections");
+
+    const navEntries = [];
+    if (lesson.classHierarchy) {
+      navEntries.push({ id: "sec-hierarchy", label: "Type Hierarchy" });
+    }
+    (lesson.sections || []).forEach((s, idx) => {
+      navEntries.push({ id: "sec-" + (idx + 1), label: String(idx + 1).padStart(2, "0") + " " + s.shortTitle });
+    });
+    if (lesson.interviewQuestions && lesson.interviewQuestions.length) {
+      navEntries.push({ id: "sec-interview", label: "Interview Q&A" });
+    }
+    if (lesson.exercises && lesson.exercises.length) {
+      navEntries.push({ id: "sec-exercises", label: "Exercises" });
+    }
+    if (lesson.quiz) {
+      navEntries.push({ id: "sec-quiz", label: "Quiz" });
+    }
+
+    navEntries.forEach((entry) => {
+      const a = document.createElement("a");
+      a.href = "#" + entry.id;
+      a.className = "jump-pill";
+      a.textContent = entry.label;
+      a.addEventListener("click", (e) => {
+        e.preventDefault();
+        const target = document.getElementById(entry.id);
+        if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+      jumpBar.appendChild(a);
+    });
+    container.appendChild(jumpBar);
+
+    // 3. Class & Object / Interface Flowchart at the Beginning (when present)
+    if (lesson.classHierarchy) {
+      const hSec = document.createElement("section");
+      hSec.className = "lesson-section";
+      hSec.id = "sec-hierarchy";
+      hSec.appendChild(renderDiagram(lesson.classHierarchy));
+      container.appendChild(hSec);
+    }
+
+    // 4. Core Teaching Sections (1..6)
+    (lesson.sections || []).forEach((sec, idx) => {
+      const sectionEl = document.createElement("section");
+      sectionEl.className = "lesson-section";
+      sectionEl.id = "sec-" + (idx + 1);
+
+      const hRow = document.createElement("div");
+      hRow.className = "section-heading-row";
+      hRow.innerHTML =
+        '<span class="section-num">' + String(idx + 1).padStart(2, "0") + "</span>" +
+        "<h2>" + escapeHtml(sec.title) + "</h2>";
+      sectionEl.appendChild(hRow);
+      sectionEl.appendChild(renderRichBlocks(sec.blocks));
+      container.appendChild(sectionEl);
+    });
+
+    // 5. Common Mistakes & Interview Questions (Section 7)
+    if ((lesson.commonMistakes && lesson.commonMistakes.length) || (lesson.interviewQuestions && lesson.interviewQuestions.length)) {
+      const qaSec = document.createElement("section");
+      qaSec.className = "lesson-section";
+      qaSec.id = "sec-interview";
+
+      const hRow = document.createElement("div");
+      hRow.className = "section-heading-row";
+      hRow.innerHTML = '<span class="section-num">07</span><h2>Common Mistakes &amp; Interview Questions</h2>';
+      qaSec.appendChild(hRow);
+
+      if (lesson.commonMistakes && lesson.commonMistakes.length) {
+        const mistBox = document.createElement("div");
+        mistBox.className = "callout callout-warning";
+        mistBox.innerHTML =
+          '<div class="callout-title">Common Mistakes to Avoid</div><ul>' +
+          lesson.commonMistakes.map((m) => "<li>" + m + "</li>").join("") +
+          "</ul>";
+        qaSec.appendChild(mistBox);
+      }
+
+      if (lesson.interviewQuestions && lesson.interviewQuestions.length) {
+        const toolbar = document.createElement("div");
+        toolbar.className = "qa-toolbar";
+        toolbar.innerHTML = '<span style="font-size:0.84rem;color:var(--text-muted)">Try answering aloud before expanding each key answer.</span>';
+
+        const toggleAll = document.createElement("button");
+        toggleAll.type = "button";
+        toggleAll.className = "ghost-btn";
+        toggleAll.textContent = "Expand All";
+        let expanded = false;
+        toolbar.appendChild(toggleAll);
+        qaSec.appendChild(toolbar);
+
+        const detailNodes = [];
+        lesson.interviewQuestions.forEach((qa, idx) => {
+          const det = document.createElement("details");
+          det.className = "qa-item";
+          const sum = document.createElement("summary");
+          sum.textContent = idx + 1 + ". " + qa.q;
+          const ans = document.createElement("div");
+          ans.className = "qa-answer";
+          ans.innerHTML = qa.a;
+          det.append(sum, ans);
+          detailNodes.push(det);
+          qaSec.appendChild(det);
+        });
+
+        toggleAll.addEventListener("click", () => {
+          expanded = !expanded;
+          detailNodes.forEach((d) => {
+            d.open = expanded;
+          });
+          toggleAll.textContent = expanded ? "Collapse All" : "Expand All";
+        });
+      }
+
+      container.appendChild(qaSec);
+    }
+
+    // 6. Practice Exercises (Section 8)
+    if (lesson.exercises && lesson.exercises.length) {
+      const exSec = document.createElement("section");
+      exSec.className = "lesson-section";
+      exSec.id = "sec-exercises";
+
+      const hRow = document.createElement("div");
+      hRow.className = "section-heading-row";
+      hRow.innerHTML = '<span class="section-num">08</span><h2>Practice Exercises</h2>';
+      exSec.appendChild(hRow);
+
+      const note = document.createElement("p");
+      note.textContent = "Optional hands-on exercises ordered from foundational to real-world backend scenarios.";
+      exSec.appendChild(note);
+
+      lesson.exercises.forEach((ex, idx) => {
+        const card = document.createElement("div");
+        card.className = "exercise-card";
+        card.innerHTML =
+          '<div class="exercise-head">' +
+          '<span class="exercise-title">Exercise ' + (idx + 1) + " — " + escapeHtml(ex.title) + "</span>" +
+          '<span class="diff-pill">' + escapeHtml(ex.difficulty) + "</span>" +
+          "</div>";
+        card.appendChild(renderRichBlocks(ex.blocks));
+        exSec.appendChild(card);
+      });
+
+      container.appendChild(exSec);
+    }
+
+    // 7. Quick Knowledge Check (Section 9)
+    if (lesson.quiz) {
+      const qSec = document.createElement("section");
+      qSec.className = "lesson-section";
+      qSec.id = "sec-quiz";
+
+      const hRow = document.createElement("div");
+      hRow.className = "section-heading-row";
+      hRow.innerHTML = '<span class="section-num">09</span><h2>Quick Knowledge Check</h2>';
+      qSec.appendChild(hRow);
+
+      qSec.appendChild(
+        renderQuiz(course.id, topicMeta.id, lesson.quiz, (score, total) => {
+          if (score >= Math.ceil(total * 0.6)) {
+            toggleTopicCompleted(course.id, topicMeta.id, true);
+            completeBtn.classList.add("is-done");
+            completeBtn.textContent = "✓ Completed";
+            callbacks.onProgressChange();
+          }
+        })
+      );
+      container.appendChild(qSec);
+    }
+
+    // 8. Prev / Next Pager
+    container.appendChild(renderPager(prevTopic, nextTopic, callbacks.onOpenTopic));
+  }
+
+  function renderPager(prevTopic, nextTopic, onOpenTopic) {
+    const nav = document.createElement("nav");
+    nav.className = "lesson-pager";
+    nav.setAttribute("aria-label", "Lesson pagination");
+
+    const prevBtn = document.createElement("button");
+    prevBtn.type = "button";
+    prevBtn.className = "pager-btn";
+    prevBtn.disabled = !prevTopic;
+    prevBtn.innerHTML =
+      '<span class="pager-dir">← Previous</span><span class="pager-title">' +
+      (prevTopic ? "Topic " + prevTopic.number + ": " + escapeHtml(prevTopic.title) : "Start of course") +
+      "</span>";
+    if (prevTopic) prevBtn.addEventListener("click", () => onOpenTopic(prevTopic.id));
+
+    const nextBtn = document.createElement("button");
+    nextBtn.type = "button";
+    nextBtn.className = "pager-btn pager-next";
+    nextBtn.disabled = !nextTopic;
+    nextBtn.innerHTML =
+      '<span class="pager-dir">Next →</span><span class="pager-title">' +
+      (nextTopic ? "Topic " + nextTopic.number + ": " + escapeHtml(nextTopic.title) : "End of roadmap") +
+      "</span>";
+    if (nextTopic) nextBtn.addEventListener("click", () => onOpenTopic(nextTopic.id));
+
+    nav.append(prevBtn, nextBtn);
+    return nav;
+  }
+
+  window.Biblioteca.renderOverview = renderOverview;
+  window.Biblioteca.renderUpcoming = renderUpcoming;
+  window.Biblioteca.renderLesson = renderLesson;
+})();
