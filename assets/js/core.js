@@ -53,7 +53,7 @@
       const keywords =
         "\\b(public|private|protected|class|interface|abstract|extends|implements|static|final|void|return|new|if|else|for|while|do|switch|case|default|break|continue|try|catch|finally|throw|throws|import|package|this|super|boolean|byte|short|int|long|float|double|char|true|false|null|var|record|sealed|permits)\\b";
       const types =
-        "\\b(String|System|Object|Number|Integer|Double|Float|Long|Short|Byte|Boolean|Character|BigDecimal|List|ArrayList|LinkedList|Set|HashSet|LinkedHashSet|TreeSet|Map|HashMap|LinkedHashMap|TreeMap|Optional|Stream|Comparator|Predicate|Function|Consumer|Supplier|LocalDate|LocalTime|LocalDateTime|ZonedDateTime|ZoneId|Instant|DateTimeFormatter|Period|Duration|Exception|RuntimeException|NullPointerException|NoSuchElementException|Thread)\\b";
+        "\\b(String|System|Object|Number|Integer|Double|Float|Long|Short|Byte|Boolean|Character|BigDecimal|List|ArrayList|LinkedList|Set|HashSet|LinkedHashSet|TreeSet|Map|HashMap|LinkedHashMap|TreeMap|Optional|Stream|Comparator|Predicate|Function|Consumer|Supplier|LocalDate|LocalTime|LocalDateTime|ZonedDateTime|ZoneId|Instant|DateTimeFormatter|Period|Duration|Throwable|Error|Exception|RuntimeException|IOException|SQLException|FileNotFoundException|ClassNotFoundException|ArithmeticException|IllegalArgumentException|NullPointerException|NoSuchElementException|ArrayIndexOutOfBoundsException|FileReader|BufferedReader|AutoCloseable|Connection|PreparedStatement|ResultSet|Thread)\\b";
 
       out = out
         .replace(new RegExp(keywords, "g"), '<span class="tok-kw">$1</span>')
