@@ -206,6 +206,20 @@
           },
           { id: "m03-t29", number: 29, title: "JVM Internals, Memory Management and Garbage Collection", importance: "Very High" },
           {
+            id: "m03-t30",
+            number: 30,
+            title: "Generics in Java (Revision)",
+            importance: "Very High",
+            file: "courses/java-spring-boot/topics/m03-t30-generics-revision.js",
+          },
+          {
+            id: "m03-t31",
+            number: 31,
+            title: "Comparable and Comparator in Java (Revision)",
+            importance: "High",
+            file: "courses/java-spring-boot/topics/m03-t31-comparable-comparator-revision.js",
+          },
+          {
             id: "m03-t32",
             number: 32,
             title: "Advanced Multithreading and Concurrency",
