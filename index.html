@@ -44,6 +44,12 @@
             <div class="progress-fill" id="progress-fill"></div>
           </div>
         </div>
+
+        <button type="button" id="sidebar-continue-btn" class="sidebar-continue-btn" hidden>
+          <span class="sidebar-continue-kicker">Continue where you left off</span>
+          <span class="sidebar-continue-title" id="sidebar-continue-title"></span>
+          <span class="sidebar-continue-meta" id="sidebar-continue-meta"></span>
+        </button>
       </div>
 
       <div class="sidebar-search-wrap">
@@ -87,10 +93,20 @@
         </div>
 
         <div class="topbar-right">
+          <button type="button" id="continue-btn" class="continue-btn" hidden></button>
+          <button type="button" id="scroll-top-btn" class="ghost-btn scroll-top-btn" hidden aria-label="Scroll to top of page">Top ↑</button>
           <button type="button" id="overview-btn" class="ghost-btn">Roadmap</button>
           <span class="kbd-hint" aria-hidden="true"><kbd>[</kbd> Sidebar</span>
         </div>
       </header>
+
+      <div id="resume-bar" class="resume-bar" role="status" aria-live="polite" hidden>
+        <span class="resume-bar-text" id="resume-bar-text"></span>
+        <div class="resume-bar-actions">
+          <button type="button" id="resume-top-btn" class="resume-link-btn">Start from top ↑</button>
+          <button type="button" id="resume-dismiss-btn" class="resume-close-btn" aria-label="Dismiss resume notice">×</button>
+        </div>
+      </div>
 
       <main id="main-content" class="main-content"></main>
 

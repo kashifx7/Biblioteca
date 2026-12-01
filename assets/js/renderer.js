@@ -8,7 +8,15 @@
     renderQuiz,
     isTopicCompleted,
     toggleTopicCompleted,
+    setModuleCompleted,
+    getModuleCompletionStats,
+    getTopicScroll,
+    getLastVisited,
+    getModuleLastTopic,
   } = window.Biblioteca;
+
+  const CHECK_ICON_SVG =
+    '<svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 8.4l3.1 3.1 6.5-6.8"/></svg>';
 
   function renderRichBlocks(blocks) {
     const frag = document.createDocumentFragment();
@@ -159,13 +167,17 @@
     return wrap;
   }
 
-  function renderOverview(container, course, onOpenTopic) {
+  function renderOverview(container, course, onOpenTopic, onProgressChange) {
     container.innerHTML = "";
 
     const allTopics = course.modules.flatMap((m) => m.topics.map((t) => ({ ...t, module: m })));
     const readyTopics = allTopics.filter((t) => Boolean(t.file));
     const completedCount = allTopics.filter((t) => isTopicCompleted(course.id, t.id)).length;
+    const completedModulesCount = course.modules.filter((m) => getModuleCompletionStats(course.id, m).isComplete).length;
     const firstReady = readyTopics[0] || allTopics[0];
+    const lastVisited = getLastVisited(course.id);
+    const resumeTopic = lastVisited ? allTopics.find((t) => t.id === lastVisited.topicId) : null;
+    const resumeScroll = resumeTopic ? getTopicScroll(course.id, resumeTopic.id) : null;
 
     const header = document.createElement("header");
     header.className = "lesson-header";
@@ -175,6 +187,9 @@
       '<div class="lesson-meta-pills">' +
       '<span class="meta-pill">' + course.modules.length + " Modules</span>" +
       '<span class="meta-pill">' + allTopics.length + " Topics</span>" +
+      (completedModulesCount > 0
+        ? '<span class="meta-pill meta-pill-success">✓ ' + completedModulesCount + " Modules Done</span>"
+        : "") +
       "</div>" +
       "</div>" +
       '<h1 id="main-heading" tabindex="-1" class="lesson-title">' + escapeHtml(course.title) + "</h1>" +
@@ -182,7 +197,15 @@
 
     const actions = document.createElement("div");
     actions.className = "lesson-actions";
-    if (firstReady) {
+    if (resumeTopic) {
+      const pctNote = resumeScroll && resumeScroll.pct > 0 ? " (" + resumeScroll.pct + "%)" : "";
+      const cta = document.createElement("button");
+      cta.type = "button";
+      cta.className = "primary-btn";
+      cta.textContent = "Continue Topic " + resumeTopic.number + ": " + resumeTopic.title + pctNote + " →";
+      cta.addEventListener("click", () => onOpenTopic(resumeTopic.id));
+      actions.appendChild(cta);
+    } else if (firstReady) {
       const cta = document.createElement("button");
       cta.type = "button";
       cta.className = "primary-btn";
@@ -198,8 +221,8 @@
     stats.innerHTML =
       '<div class="stat-card"><div class="stat-value">' + allTopics.length + '</div><div class="stat-label">Planned Topics</div></div>' +
       '<div class="stat-card"><div class="stat-value">' + readyTopics.length + '</div><div class="stat-label">Published Lessons</div></div>' +
-      '<div class="stat-card"><div class="stat-value">' + completedCount + '</div><div class="stat-label">Completed</div></div>' +
-      '<div class="stat-card"><div class="stat-value">1</div><div class="stat-label">Capstone API</div></div>';
+      '<div class="stat-card"><div class="stat-value">' + completedCount + '</div><div class="stat-label">Topics Completed</div></div>' +
+      '<div class="stat-card"><div class="stat-value">' + completedModulesCount + "/" + course.modules.length + '</div><div class="stat-label">Modules Completed</div></div>';
     container.appendChild(stats);
 
     if (course.capstone) {
@@ -215,42 +238,139 @@
     }
 
     course.modules.forEach((mod) => {
+      const modStats = getModuleCompletionStats(course.id, mod);
       const card = document.createElement("section");
-      card.className = "module-card";
+      card.className = "module-card" + (modStats.isComplete ? " is-completed" : "");
 
-      const readyInMod = mod.topics.filter((t) => Boolean(t.file)).length;
       const head = document.createElement("div");
       head.className = "module-card-head";
-      head.innerHTML =
-        '<div>' +
-        '<div class="nav-module-kicker">Module ' + mod.number + "</div>" +
-        '<h2 class="module-card-title">' + escapeHtml(mod.title) + "</h2>" +
+
+      const headLeft = document.createElement("div");
+      headLeft.className = "module-card-left";
+
+      const modTickBtn = document.createElement("button");
+      modTickBtn.type = "button";
+      modTickBtn.className =
+        "tick-btn module-card-tick" +
+        (modStats.isComplete ? " is-checked" : modStats.isPartial ? " is-partial" : "");
+      modTickBtn.setAttribute("aria-pressed", String(modStats.isComplete));
+      modTickBtn.setAttribute(
+        "aria-label",
+        (modStats.isComplete ? "Mark Module " : "Complete all topics in Module ") + mod.number + ": " + mod.title
+      );
+      modTickBtn.title = modStats.isComplete ? "Unmark module completed" : "Mark entire module completed";
+      modTickBtn.innerHTML = modStats.isComplete ? CHECK_ICON_SVG : modStats.isPartial ? '<span class="tick-partial-dot"></span>' : "";
+      modTickBtn.addEventListener("click", () => {
+        const topicIds = mod.topics.map((t) => t.id);
+        setModuleCompleted(course.id, topicIds, !modStats.isComplete);
+        if (typeof onProgressChange === "function") onProgressChange();
+      });
+
+      const titleBox = document.createElement("div");
+      titleBox.innerHTML =
+        '<div class="nav-module-kicker">Module ' +
+        mod.number +
+        (modStats.isComplete ? ' · <span class="kicker-done">✓ Completed</span>' : "") +
         "</div>" +
-        '<span class="meta-pill">' + readyInMod + " / " + mod.topics.length + " published</span>";
+        '<h2 class="module-card-title">' + escapeHtml(mod.title) + "</h2>";
+
+      headLeft.append(modTickBtn, titleBox);
+
+      const headRight = document.createElement("div");
+      headRight.className = "module-card-actions";
+
+      const countPill = document.createElement("span");
+      countPill.className = "meta-pill" + (modStats.isComplete ? " meta-pill-success" : "");
+      countPill.textContent =
+        (modStats.isComplete ? "✓ " : "") +
+        modStats.completed +
+        " / " +
+        modStats.total +
+        " done · " +
+        modStats.ready +
+        " ready";
+      headRight.appendChild(countPill);
+
+      const lastInModId = getModuleLastTopic(course.id, mod.id);
+      const targetInMod =
+        (lastInModId && mod.topics.find((t) => t.id === lastInModId)) ||
+        mod.topics.find((t) => Boolean(t.file) && !isTopicCompleted(course.id, t.id)) ||
+        mod.topics.find((t) => Boolean(t.file));
+
+      if (targetInMod) {
+        const modResumeBtn = document.createElement("button");
+        modResumeBtn.type = "button";
+        modResumeBtn.className = "ghost-btn module-continue-btn";
+        modResumeBtn.textContent = lastInModId ? "Continue T" + targetInMod.number + " →" : "Open T" + targetInMod.number + " →";
+        modResumeBtn.addEventListener("click", () => onOpenTopic(targetInMod.id));
+        headRight.appendChild(modResumeBtn);
+      }
+
+      head.append(headLeft, headRight);
       card.appendChild(head);
 
       const grid = document.createElement("div");
       grid.className = "topic-chip-grid";
 
       mod.topics.forEach((topic) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
         const ready = Boolean(topic.file);
         const done = isTopicCompleted(course.id, topic.id);
-        btn.className = "topic-row-btn" + (ready ? " is-ready" : "");
+        const savedScroll = getTopicScroll(course.id, topic.id);
+        const inProgressPct = !done && savedScroll && savedScroll.y > 24 && savedScroll.pct > 0 ? savedScroll.pct : 0;
+
+        const row = document.createElement("div");
+        row.className =
+          "topic-row" +
+          (done ? " is-completed" : ready ? " is-ready" : " is-upcoming");
+
+        const tickBtn = document.createElement("button");
+        tickBtn.type = "button";
+        tickBtn.className = "tick-btn topic-row-tick" + (done ? " is-checked" : ready ? " is-ready" : "");
+        tickBtn.setAttribute("aria-pressed", String(done));
+        tickBtn.setAttribute(
+          "aria-label",
+          (done ? "Mark Topic " : "Complete Topic ") + topic.number + ": " + topic.title
+        );
+        tickBtn.title = done ? "Mark incomplete" : "Mark completed";
+        tickBtn.innerHTML = done ? CHECK_ICON_SVG : "";
+        tickBtn.addEventListener("click", () => {
+          toggleTopicCompleted(course.id, topic.id);
+          if (typeof onProgressChange === "function") onProgressChange();
+        });
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "topic-row-btn" + (done ? " is-completed" : ready ? " is-ready" : "");
+        const statusColor = done
+          ? "var(--success)"
+          : inProgressPct > 0
+          ? "var(--accent)"
+          : ready
+          ? "var(--text-secondary)"
+          : "var(--text-muted)";
+        const statusLabel = done
+          ? "✓ Done"
+          : inProgressPct > 0
+          ? "Resume " + inProgressPct + "%"
+          : ready
+          ? "Read"
+          : "Queued";
+
         btn.innerHTML =
-          '<span><span class="nav-topic-num">' +
+          '<span class="topic-row-label"><span class="nav-topic-num">' +
           String(topic.number).padStart(2, "0") +
           "</span> " +
           escapeHtml(topic.title) +
           "</span>" +
-          '<span style="font-family:var(--font-mono);font-size:0.7rem;color:' +
-          (done ? "var(--success)" : ready ? "var(--accent)" : "var(--text-muted)") +
+          '<span class="topic-row-status" style="color:' +
+          statusColor +
           '">' +
-          (done ? "Done" : ready ? "Read" : "Queued") +
+          statusLabel +
           "</span>";
         btn.addEventListener("click", () => onOpenTopic(topic.id));
-        grid.appendChild(btn);
+
+        row.append(tickBtn, btn);
+        grid.appendChild(row);
       });
 
       card.appendChild(grid);
@@ -273,7 +393,7 @@
       '<span class="meta-pill">Queued in Roadmap</span>' +
       "</div>" +
       '<h1 id="main-heading" tabindex="-1" class="lesson-title">Topic ' + topicMeta.number + " — " + escapeHtml(topicMeta.title) + "</h1>" +
-      '<p class="lesson-lead">This topic is queued in your sequential learning roadmap and has not been generated yet. Type <code>next</code> in chat when you are ready to study it, and it will be added directly to the <code>Java-revevison</code> branch.</p>';
+      '<p class="lesson-lead">This topic is queued in your sequential learning roadmap and has not been added yet. Share the next lesson when ready and it will be pushed directly to <code>Java-revision-exact</code>.</p>';
 
     const actions = document.createElement("div");
     actions.className = "lesson-actions";
@@ -530,11 +650,14 @@
 
     const completeBtn = document.createElement("button");
     completeBtn.type = "button";
+    completeBtn.id = "lesson-complete-btn";
     completeBtn.className = "complete-toggle-btn" + (done ? " is-done" : "");
+    completeBtn.setAttribute("aria-pressed", String(done));
     completeBtn.textContent = done ? "✓ Completed" : "Mark Topic Completed";
     completeBtn.addEventListener("click", () => {
       const nextState = toggleTopicCompleted(course.id, topicMeta.id);
       completeBtn.classList.toggle("is-done", nextState);
+      completeBtn.setAttribute("aria-pressed", String(nextState));
       completeBtn.textContent = nextState ? "✓ Completed" : "Mark Topic Completed";
       callbacks.onProgressChange();
     });
@@ -542,6 +665,32 @@
     actionRow.appendChild(completeBtn);
     header.appendChild(actionRow);
     container.appendChild(header);
+
+    function appendFooterCompletionAndPager() {
+      if (nextTopic) {
+        const footerCta = document.createElement("div");
+        footerCta.className = "lesson-finish-strip";
+
+        const finishBtn = document.createElement("button");
+        finishBtn.type = "button";
+        finishBtn.id = "lesson-finish-continue-btn";
+        finishBtn.className = "primary-btn";
+        finishBtn.textContent = isTopicCompleted(course.id, topicMeta.id)
+          ? "✓ Completed · Continue to Topic " + nextTopic.number + " →"
+          : "✓ Mark Completed & Continue to Topic " + nextTopic.number + " →";
+        finishBtn.addEventListener("click", () => {
+          if (!isTopicCompleted(course.id, topicMeta.id)) {
+            toggleTopicCompleted(course.id, topicMeta.id, true);
+            callbacks.onProgressChange();
+          }
+          callbacks.onOpenTopic(nextTopic.id);
+        });
+
+        footerCta.appendChild(finishBtn);
+        container.appendChild(footerCta);
+      }
+      container.appendChild(renderPager(prevTopic, nextTopic, callbacks.onOpenTopic));
+    }
 
     // Support verbatim Markdown lessons (exact ChatGPT content)
     if (lesson.markdown) {
@@ -593,6 +742,7 @@
             if (score >= Math.ceil(total * 0.6)) {
               toggleTopicCompleted(course.id, topicMeta.id, true);
               completeBtn.classList.add("is-done");
+              completeBtn.setAttribute("aria-pressed", "true");
               completeBtn.textContent = "✓ Completed";
               callbacks.onProgressChange();
             }
@@ -601,7 +751,7 @@
         container.appendChild(qSec);
       }
 
-      container.appendChild(renderPager(prevTopic, nextTopic, callbacks.onOpenTopic));
+      appendFooterCompletionAndPager();
       return;
     }
 
@@ -772,6 +922,7 @@
           if (score >= Math.ceil(total * 0.6)) {
             toggleTopicCompleted(course.id, topicMeta.id, true);
             completeBtn.classList.add("is-done");
+            completeBtn.setAttribute("aria-pressed", "true");
             completeBtn.textContent = "✓ Completed";
             callbacks.onProgressChange();
           }
@@ -780,8 +931,8 @@
       container.appendChild(qSec);
     }
 
-    // 8. Prev / Next Pager
-    container.appendChild(renderPager(prevTopic, nextTopic, callbacks.onOpenTopic));
+    // 8. Finish & Prev / Next Pager
+    appendFooterCompletionAndPager();
   }
 
   function renderPager(prevTopic, nextTopic, onOpenTopic) {

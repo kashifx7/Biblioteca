@@ -6,11 +6,21 @@
     getCourse,
     loadTopicScript,
     isTopicCompleted,
+    toggleTopicCompleted,
+    setModuleCompleted,
+    getModuleCompletionStats,
+    saveTopicScroll,
+    getTopicScroll,
+    setLastVisited,
+    getLastVisited,
     renderOverview,
     renderLesson,
     renderUpcoming,
     escapeHtml,
   } = window.Biblioteca;
+
+  const CHECK_ICON_SVG =
+    '<svg aria-hidden="true" width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 8.4l3.1 3.1 6.5-6.8"/></svg>';
 
   const shell = document.getElementById("app-shell");
   const sidebar = document.getElementById("sidebar");
@@ -24,6 +34,15 @@
   const mainContent = document.getElementById("main-content");
   const breadcrumb = document.getElementById("breadcrumb");
   const overviewBtn = document.getElementById("overview-btn");
+  const continueBtn = document.getElementById("continue-btn");
+  const scrollTopBtn = document.getElementById("scroll-top-btn");
+  const sidebarContinueBtn = document.getElementById("sidebar-continue-btn");
+  const sidebarContinueTitle = document.getElementById("sidebar-continue-title");
+  const sidebarContinueMeta = document.getElementById("sidebar-continue-meta");
+  const resumeBar = document.getElementById("resume-bar");
+  const resumeBarText = document.getElementById("resume-bar-text");
+  const resumeTopBtn = document.getElementById("resume-top-btn");
+  const resumeDismissBtn = document.getElementById("resume-dismiss-btn");
   const brandHome = document.getElementById("brand-home");
   const progressLabel = document.getElementById("progress-label");
   const progressPublished = document.getElementById("progress-published");
@@ -35,8 +54,16 @@
 
   let activeCourseId = null;
   let activeTopicId = null; // null means Course Overview
-  let expandedModules = new Set(["m01", "m02", "m03"]);
+  let previousTopicId = null; // last topic before jumping to another topic to look something up
+  let expandedModules = new Set(["m01", "m02", "m03", "m04", "m05", "m06"]);
   let filterQuery = "";
+  let isRestoringScroll = false;
+  let scrollSaveTimer = null;
+  let navGeneration = 0;
+
+  if ("scrollRestoration" in window.history) {
+    window.history.scrollRestoration = "manual";
+  }
 
   function isMobile() {
     return mobileQuery.matches;
@@ -103,6 +130,139 @@
     return flat;
   }
 
+  function findTopicInCourse(course, topicId) {
+    if (!course || !topicId) return null;
+    return getFlatTopics(course).find((x) => x.topic.id === topicId) || null;
+  }
+
+  function getCurrentSectionHeading() {
+    const headings = mainContent.querySelectorAll("h2, h3");
+    let current = "";
+    const threshold = window.scrollY + 120;
+    for (let i = 0; i < headings.length; i++) {
+      const h = headings[i];
+      const top = h.getBoundingClientRect().top + window.scrollY;
+      if (top <= threshold) {
+        current = (h.textContent || "").trim();
+      } else {
+        break;
+      }
+    }
+    return current;
+  }
+
+  function flushCurrentScrollPosition() {
+    if (isRestoringScroll || !activeCourseId || !activeTopicId) return;
+    const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+    const y = Math.max(0, window.scrollY);
+    const pct = Math.min(100, Math.round((y / maxScroll) * 100));
+    const heading = y > 24 ? getCurrentSectionHeading() : "";
+    saveTopicScroll(activeCourseId, activeTopicId, y, pct, heading);
+  }
+
+  function syncTopScrollButton() {
+    if (!scrollTopBtn) return;
+    scrollTopBtn.hidden = window.scrollY < 320;
+  }
+
+  function hideResumeBar() {
+    if (resumeBar) resumeBar.hidden = true;
+  }
+
+  function showResumeBar(saved) {
+    if (!resumeBar || !resumeBarText || !saved || saved.y <= 24) {
+      hideResumeBar();
+      return;
+    }
+    const parts = ["Resumed where you left off"];
+    if (saved.pct > 0) parts.push(saved.pct + "%");
+    if (saved.heading) parts.push(saved.heading);
+    resumeBarText.textContent = parts.join(" · ");
+    resumeBar.hidden = false;
+  }
+
+  function restoreTopicScroll(courseId, topicId, generation) {
+    const saved = getTopicScroll(courseId, topicId);
+    const targetY = saved && saved.y > 24 ? saved.y : 0;
+
+    isRestoringScroll = true;
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (generation !== navGeneration) {
+          isRestoringScroll = false;
+          return;
+        }
+        const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+        const clampedY = Math.min(targetY, maxScroll);
+        window.scrollTo({ top: clampedY, behavior: "instant" });
+        syncTopScrollButton();
+        if (clampedY > 24) {
+          showResumeBar(saved);
+        } else {
+          hideResumeBar();
+        }
+        setTimeout(() => {
+          isRestoringScroll = false;
+        }, 80);
+      });
+    });
+  }
+
+  function updateContinueControls(course) {
+    if (!course) return;
+    let targetEntry = null;
+    let mode = null; // "return" when viewing another topic, "resume" when on overview
+
+    if (activeTopicId && previousTopicId && previousTopicId !== activeTopicId) {
+      targetEntry = findTopicInCourse(course, previousTopicId);
+      mode = "return";
+    } else if (!activeTopicId) {
+      const last = getLastVisited(course.id);
+      if (last && last.topicId) {
+        targetEntry = findTopicInCourse(course, last.topicId);
+        mode = "resume";
+      }
+    }
+
+    if (!targetEntry) {
+      if (continueBtn) continueBtn.hidden = true;
+      if (sidebarContinueBtn) sidebarContinueBtn.hidden = true;
+      return;
+    }
+
+    const saved = getTopicScroll(course.id, targetEntry.topic.id);
+    const pctText = saved && saved.y > 24 && saved.pct > 0 ? saved.pct + "%" : "";
+    const headingText = saved && saved.heading ? saved.heading : "Module " + targetEntry.module.number;
+    const tooltip =
+      (mode === "return" ? "Return to " : "Continue ") +
+      "Topic " +
+      targetEntry.topic.number +
+      ": " +
+      targetEntry.topic.title +
+      (pctText ? " (" + pctText + ")" : "");
+
+    if (continueBtn) {
+      continueBtn.hidden = false;
+      continueBtn.dataset.targetTopicId = targetEntry.topic.id;
+      continueBtn.title = tooltip;
+      continueBtn.textContent =
+        (mode === "return" ? "← Return T" : "Continue · T") +
+        targetEntry.topic.number +
+        (pctText ? " (" + pctText + ")" : "");
+    }
+
+    if (sidebarContinueBtn && sidebarContinueTitle && sidebarContinueMeta) {
+      sidebarContinueBtn.hidden = false;
+      sidebarContinueBtn.dataset.targetTopicId = targetEntry.topic.id;
+      const kickerEl = sidebarContinueBtn.querySelector(".sidebar-continue-kicker");
+      if (kickerEl) {
+        kickerEl.textContent = mode === "return" ? "Return to previous topic" : "Continue where you left off";
+      }
+      sidebarContinueTitle.textContent = "Topic " + targetEntry.topic.number + ": " + targetEntry.topic.title;
+      sidebarContinueMeta.textContent = pctText ? pctText + " · " + headingText : headingText;
+    }
+  }
+
   function updateProgress(course) {
     const flat = getFlatTopics(course);
     const total = flat.length;
@@ -116,7 +276,46 @@
     progressBarWrap.setAttribute("aria-valuenow", String(pct));
   }
 
+  function syncActiveLessonCompletionUi(course) {
+    if (!activeTopicId) return;
+    const done = isTopicCompleted(course.id, activeTopicId);
+    const topBtn = document.getElementById("lesson-complete-btn");
+    if (topBtn) {
+      topBtn.classList.toggle("is-done", done);
+      topBtn.setAttribute("aria-pressed", String(done));
+      topBtn.textContent = done ? "✓ Completed" : "Mark Topic Completed";
+    }
+    const finishBtn = document.getElementById("lesson-finish-continue-btn");
+    if (finishBtn) {
+      const flat = getFlatTopics(course);
+      const idx = flat.findIndex((x) => x.topic.id === activeTopicId);
+      const nextTopic = idx >= 0 && idx < flat.length - 1 ? flat[idx + 1].topic : null;
+      if (nextTopic) {
+        finishBtn.textContent = done
+          ? "✓ Completed · Continue to Topic " + nextTopic.number + " →"
+          : "✓ Mark Completed & Continue to Topic " + nextTopic.number + " →";
+      }
+    }
+  }
+
+  function handleProgressChanged(course) {
+    updateProgress(course);
+    renderSidebarNav(course);
+    syncActiveLessonCompletionUi(course);
+    if (!activeTopicId) {
+      const keepY = window.scrollY;
+      renderOverview(
+        mainContent,
+        course,
+        (tid) => navigateToTopic(course.id, tid),
+        () => handleProgressChanged(course)
+      );
+      window.scrollTo({ top: keepY, behavior: "instant" });
+    }
+  }
+
   function renderSidebarNav(course) {
+    const prevSidebarScroll = sidebarNav.scrollTop;
     sidebarNav.innerHTML = "";
     const q = filterQuery.trim().toLowerCase();
 
@@ -132,11 +331,38 @@
 
       if (q && matchingTopics.length === 0) return;
 
+      const modStats = getModuleCompletionStats(course.id, mod);
       const modWrap = document.createElement("div");
-      modWrap.className = "nav-module";
+      modWrap.className = "nav-module" + (modStats.isComplete ? " is-module-completed" : "");
 
       const isExpanded = Boolean(q) || expandedModules.has(mod.id);
       const listId = "nav-mod-list-" + mod.id;
+
+      // Flex container so Module Tick button and Expand button are clean siblings (never nested buttons)
+      const modHeader = document.createElement("div");
+      modHeader.className = "nav-module-header";
+
+      const modTickBtn = document.createElement("button");
+      modTickBtn.type = "button";
+      modTickBtn.className =
+        "tick-btn nav-module-tick" +
+        (modStats.isComplete ? " is-checked" : modStats.isPartial ? " is-partial" : "");
+      modTickBtn.setAttribute("aria-pressed", String(modStats.isComplete));
+      modTickBtn.setAttribute(
+        "aria-label",
+        (modStats.isComplete ? "Unmark Module " : "Mark Module ") + mod.number + " completed"
+      );
+      modTickBtn.title = modStats.isComplete ? "Module completed — click to unmark" : "Mark all topics in module completed";
+      modTickBtn.innerHTML = modStats.isComplete
+        ? CHECK_ICON_SVG
+        : modStats.isPartial
+        ? '<span class="tick-partial-dot"></span>'
+        : "";
+      modTickBtn.addEventListener("click", () => {
+        const topicIds = mod.topics.map((t) => t.id);
+        setModuleCompleted(course.id, topicIds, !modStats.isComplete);
+        handleProgressChanged(course);
+      });
 
       const modBtn = document.createElement("button");
       modBtn.type = "button";
@@ -144,14 +370,19 @@
       modBtn.setAttribute("aria-expanded", String(isExpanded));
       modBtn.setAttribute("aria-controls", listId);
 
-      const readyCount = mod.topics.filter((t) => Boolean(t.file)).length;
+      const countText = modStats.isComplete
+        ? "✓ " + modStats.completed + "/" + modStats.total
+        : modStats.completed > 0
+        ? modStats.completed + "/" + modStats.total
+        : modStats.ready + "/" + modStats.total;
+
       modBtn.innerHTML =
         '<span class="nav-module-title-wrap">' +
         '<span class="nav-module-kicker">Module ' + mod.number + "</span>" +
         '<span class="nav-module-title">' + escapeHtml(mod.title) + "</span>" +
         "</span>" +
         '<span class="nav-module-right">' +
-        '<span class="nav-module-count">' + readyCount + "/" + mod.topics.length + "</span>" +
+        '<span class="nav-module-count' + (modStats.isComplete ? " is-done" : "") + '">' + countText + "</span>" +
         '<svg class="nav-chevron" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 18l6-6-6-6"/></svg>' +
         "</span>";
 
@@ -170,13 +401,34 @@
 
       matchingTopics.forEach((topic) => {
         const li = document.createElement("li");
-        const btn = document.createElement("button");
-        btn.type = "button";
-
         const ready = Boolean(topic.file);
         const done = isTopicCompleted(course.id, topic.id);
         const active = activeTopicId === topic.id;
+        const savedScroll = getTopicScroll(course.id, topic.id);
+        const pct = !done && savedScroll && savedScroll.y > 24 && savedScroll.pct > 0 ? savedScroll.pct : 0;
 
+        li.className =
+          "nav-topic-item" +
+          (active ? " is-active" : "") +
+          (done ? " is-completed" : ready ? " is-ready" : " is-upcoming");
+
+        const tickBtn = document.createElement("button");
+        tickBtn.type = "button";
+        tickBtn.className = "tick-btn nav-topic-tick" + (done ? " is-checked" : ready ? " is-ready" : "");
+        tickBtn.setAttribute("aria-pressed", String(done));
+        tickBtn.setAttribute(
+          "aria-label",
+          (done ? "Unmark Topic " : "Mark Topic ") + topic.number + " completed"
+        );
+        tickBtn.title = done ? "Completed — click to unmark" : "Mark topic completed";
+        tickBtn.innerHTML = done ? CHECK_ICON_SVG : "";
+        tickBtn.addEventListener("click", () => {
+          toggleTopicCompleted(course.id, topic.id);
+          handleProgressChanged(course);
+        });
+
+        const btn = document.createElement("button");
+        btn.type = "button";
         btn.className =
           "nav-topic-btn" +
           (active ? " is-active" : "") +
@@ -184,21 +436,24 @@
         if (active) btn.setAttribute("aria-current", "page");
 
         btn.innerHTML =
-          '<span class="nav-status-dot" aria-hidden="true">' + (done ? "✓" : "") + "</span>" +
-          '<span><span class="nav-topic-num">' + String(topic.number).padStart(2, "0") + "</span>" +
+          '<span class="nav-topic-text"><span class="nav-topic-num">' +
+          String(topic.number).padStart(2, "0") +
+          "</span>" +
           escapeHtml(topic.title) +
-          "</span>";
+          "</span>" +
+          (pct > 0 ? '<span class="nav-topic-pct" title="Saved reading position">' + pct + "%</span>" : "");
 
         btn.addEventListener("click", () => {
           navigateToTopic(course.id, topic.id);
           if (isMobile()) closeMobileDrawer(false);
         });
 
-        li.appendChild(btn);
+        li.append(tickBtn, btn);
         ul.appendChild(li);
       });
 
-      modWrap.append(modBtn, ul);
+      modHeader.append(modTickBtn, modBtn);
+      modWrap.append(modHeader, ul);
       sidebarNav.appendChild(modWrap);
     });
 
@@ -208,6 +463,8 @@
         escapeHtml(filterQuery) +
         '".</p>';
     }
+
+    sidebarNav.scrollTop = prevSidebarScroll;
   }
 
   function updateBreadcrumb(course, mod, topic) {
@@ -229,6 +486,11 @@
   function navigateToOverview(courseId, updateHash) {
     const course = getCourse(courseId);
     if (!course) return;
+
+    flushCurrentScrollPosition();
+    navGeneration++;
+    hideResumeBar();
+
     activeCourseId = courseId;
     activeTopicId = null;
 
@@ -239,9 +501,16 @@
     document.title = course.title + " | Biblioteca";
     updateBreadcrumb(course, null, null);
     updateProgress(course);
+    updateContinueControls(course);
     renderSidebarNav(course);
-    renderOverview(mainContent, course, (tid) => navigateToTopic(courseId, tid));
+    renderOverview(
+      mainContent,
+      course,
+      (tid) => navigateToTopic(courseId, tid),
+      () => handleProgressChanged(course)
+    );
     window.scrollTo({ top: 0, behavior: "instant" });
+    syncTopScrollButton();
   }
 
   async function navigateToTopic(courseId, topicId, updateHash) {
@@ -255,6 +524,15 @@
       return;
     }
 
+    // Save exact scroll offset of the topic we are leaving
+    flushCurrentScrollPosition();
+    if (activeCourseId === courseId && activeTopicId && activeTopicId !== topicId) {
+      previousTopicId = activeTopicId;
+    }
+
+    const generation = ++navGeneration;
+    isRestoringScroll = true;
+
     const { topic, module: mod } = flat[idx];
     const prevTopic = idx > 0 ? flat[idx - 1].topic : null;
     const nextTopic = idx < flat.length - 1 ? flat[idx + 1].topic : null;
@@ -262,40 +540,52 @@
     activeCourseId = courseId;
     activeTopicId = topic.id;
     expandedModules.add(mod.id);
+    setLastVisited(courseId, topic.id, mod.id);
 
     if (updateHash !== false) {
-      window.location.hash = "#topic/" + courseId + "/" + topic.id;
+      const targetHash = "#topic/" + courseId + "/" + topic.id;
+      if (window.location.hash !== targetHash) {
+        window.location.hash = targetHash;
+      }
     }
 
     document.title = "Topic " + topic.number + ": " + topic.title + " | Biblioteca";
     updateBreadcrumb(course, mod, topic);
     updateProgress(course);
+    updateContinueControls(course);
     renderSidebarNav(course);
 
     if (!topic.file) {
       renderUpcoming(mainContent, course, mod, topic, prevTopic, nextTopic, (tid) =>
         navigateToTopic(courseId, tid)
       );
+      hideResumeBar();
       window.scrollTo({ top: 0, behavior: "instant" });
+      syncTopScrollButton();
+      isRestoringScroll = false;
       return;
     }
 
     const lesson = await loadTopicScript(courseId, topic);
+    if (generation !== navGeneration) return;
+
     if (!lesson) {
       renderUpcoming(mainContent, course, mod, topic, prevTopic, nextTopic, (tid) =>
         navigateToTopic(courseId, tid)
       );
+      hideResumeBar();
+      window.scrollTo({ top: 0, behavior: "instant" });
+      syncTopScrollButton();
+      isRestoringScroll = false;
       return;
     }
 
     renderLesson(mainContent, course, mod, topic, lesson, prevTopic, nextTopic, {
       onOpenTopic: (tid) => navigateToTopic(courseId, tid),
-      onProgressChange: () => {
-        updateProgress(course);
-        renderSidebarNav(course);
-      },
+      onProgressChange: () => handleProgressChanged(course),
     });
-    window.scrollTo({ top: 0, behavior: "instant" });
+
+    restoreTopicScroll(courseId, topic.id, generation);
   }
 
   function handleRouteFromHash() {
@@ -308,6 +598,7 @@
 
     if (topicMatch && getCourse(topicMatch[1])) {
       courseSelect.value = topicMatch[1];
+      if (activeCourseId === topicMatch[1] && activeTopicId === topicMatch[2]) return;
       navigateToTopic(topicMatch[1], topicMatch[2], false);
       return;
     }
@@ -319,9 +610,15 @@
       return;
     }
 
-    // Default entry: first published topic of default course
+    // Default entry: resume last visited topic (at exact saved scroll) or open first published topic
     const defCourse = courses[0];
     courseSelect.value = defCourse.id;
+    const last = getLastVisited(defCourse.id);
+    if (last && findTopicInCourse(defCourse, last.topicId)) {
+      navigateToTopic(defCourse.id, last.topicId, true);
+      return;
+    }
+
     const firstReady = getFlatTopics(defCourse).find((x) => Boolean(x.topic.file));
     if (firstReady) {
       navigateToTopic(defCourse.id, firstReady.topic.id, true);
@@ -375,6 +672,43 @@
       if (activeCourseId) navigateToOverview(activeCourseId, true);
     });
 
+    if (continueBtn) {
+      continueBtn.addEventListener("click", () => {
+        const tid = continueBtn.dataset.targetTopicId;
+        if (activeCourseId && tid) navigateToTopic(activeCourseId, tid, true);
+      });
+    }
+
+    if (sidebarContinueBtn) {
+      sidebarContinueBtn.addEventListener("click", () => {
+        const tid = sidebarContinueBtn.dataset.targetTopicId;
+        if (activeCourseId && tid) {
+          navigateToTopic(activeCourseId, tid, true);
+          if (isMobile()) closeMobileDrawer(false);
+        }
+      });
+    }
+
+    if (scrollTopBtn) {
+      scrollTopBtn.addEventListener("click", () => {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+    }
+
+    if (resumeTopBtn) {
+      resumeTopBtn.addEventListener("click", () => {
+        hideResumeBar();
+        if (activeCourseId && activeTopicId) {
+          saveTopicScroll(activeCourseId, activeTopicId, 0, 0, "");
+        }
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+    }
+
+    if (resumeDismissBtn) {
+      resumeDismissBtn.addEventListener("click", hideResumeBar);
+    }
+
     brandHome.addEventListener("click", (e) => {
       e.preventDefault();
       if (activeCourseId) navigateToOverview(activeCourseId, true);
@@ -385,6 +719,25 @@
       const course = getCourse(activeCourseId);
       if (course) renderSidebarNav(course);
     });
+
+    window.addEventListener(
+      "scroll",
+      () => {
+        syncTopScrollButton();
+        if (isRestoringScroll || !activeCourseId || !activeTopicId) return;
+        if (scrollSaveTimer) clearTimeout(scrollSaveTimer);
+        scrollSaveTimer = setTimeout(() => {
+          flushCurrentScrollPosition();
+        }, 140);
+      },
+      { passive: true }
+    );
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") flushCurrentScrollPosition();
+    });
+    window.addEventListener("pagehide", flushCurrentScrollPosition);
+    window.addEventListener("beforeunload", flushCurrentScrollPosition);
 
     window.addEventListener("hashchange", handleRouteFromHash);
     handleRouteFromHash();

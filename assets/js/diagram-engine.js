@@ -477,16 +477,17 @@
       figure.appendChild(head);
     }
 
-    const cols = Math.min(5, Math.max(2, cfg.cols || (cfg.items ? cfg.items.length : 3)));
+    const entries = cfg.items || cfg.cards || [];
+    const cols = Math.min(5, Math.max(2, cfg.cols || (entries.length ? entries.length : 3)));
     const grid = document.createElement("div");
     grid.className = "vgrid vgrid-" + cols;
 
-    (cfg.items || []).forEach((item) => {
+    entries.forEach((item) => {
       const card = document.createElement("div");
       card.className = "vgrid-card" + (item.tone ? " tone-" + item.tone : "");
       card.innerHTML =
         (item.kicker ? '<div class="vgrid-card-kicker">' + escapeHtml(item.kicker) + "</div>" : "") +
-        '<div class="vgrid-card-val">' + escapeHtml(item.title || item.val || "") + "</div>" +
+        '<div class="vgrid-card-val">' + escapeHtml(item.title || item.val || item.value || "") + "</div>" +
         (item.sub ? '<div class="vgrid-card-sub">' + escapeHtml(item.sub) + "</div>" : "");
       grid.appendChild(card);
     });
