@@ -55,7 +55,7 @@
   let activeCourseId = null;
   let activeTopicId = null; // null means Course Overview
   let previousTopicId = null; // last topic before jumping to another topic to look something up
-  let expandedModules = new Set(["m01", "m02", "m03", "m04", "m05"]);
+  let expandedModules = new Set(["m01", "m02", "m03", "m04", "m05", "m06"]);
   let filterQuery = "";
   let isRestoringScroll = false;
   let scrollSaveTimer = null;
