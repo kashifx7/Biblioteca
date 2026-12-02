@@ -1,0 +1,8 @@
+(function () {
+  window.Biblioteca.registerTopic("kafka-questionaries", "s01-q03", {
+  "title": "Confirming That Old Messages Are Skipped to Latest",
+  "question": "Just to confirm: will this command skip all pending old messages and start consuming only from the latest messages newly produced to the topic?",
+  "summary": "Confirming how --to-latest handles pending messages vs newly arriving records.",
+  "markdown": "**Yes, your understanding is correct.** ✅\n\nYour Kafka command uses `--reset-offsets --to-latest --execute`, which moves the consumer group's committed offsets to the latest offsets for the specified topic's partitions.\n\nHere's what happens:\n\n1. **Pending messages:** The consumer group skips the backlog of unconsumed messages. Those messages are not processed by this consumer group.\n2. **Latest messages:** The consumer group starts consuming from the new offset at the end of each partition, subject to the exact offset-reset semantics.\n3. **New messages:** As producers publish new messages, the consumer group can consume and process them normally.\n4. **Kafka topic:** The command does not delete the existing messages from the topic.\n\n**Example:** Suppose your topic has 100,000 pending messages. After the reset, the consumer group skips those messages and starts consuming newly arriving messages from its updated offsets.\n\n⚠️ **Production warning:** This is a way to skip the backlog, not to process it faster. Confirm that skipping those events is approved before executing the command. Also, the consumer group generally needs to be inactive for the offset reset to work as intended."
+});
+})();
