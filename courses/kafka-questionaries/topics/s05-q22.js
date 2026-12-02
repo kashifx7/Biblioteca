@@ -1,0 +1,8 @@
+(function () {
+  window.Biblioteca.registerTopic("kafka-questionaries", "s05-q22", {
+  "title": "Checking Replica Count After Broker Failure & Partition-Level Replication",
+  "question": "For your check question: I think 14 replicas remain, and Kafka replicates at the individual partition level.",
+  "summary": "Confirming replica math (18 -> 14 on 1 broker down) and partition-level replication.",
+  "markdown": "[Both answers correct!] \n\nExcellent! You've understood the core concept.\n\n### 1. How many replicas remain?\n\nTotal replicas:\n\n6×3=18\n\nBroker 1 goes down with 4 replicas.\n\n18−4=14\n\nCorrect answer: **14 replicas remain on the other four brokers.**\n\nOne clarification: 14 replicas remain physically present, but whether every affected partition is available for reads and writes depends on whether an eligible in-sync replica exists.\n\n### 2. Does Kafka replicate the topic or individual partitions?\n\nYour answer is correct.\n\n**Kafka replicates individual partitions, not the entire topic to every broker.**\n\nFor example:\n\n- Partition 0 → Broker 1, 2, 3\n- Partition 1 → Broker 2, 3, 4\n- Partition 2 → Broker 3, 4, 5\n\nEach partition has its own leader and follower replicas.\n\n---\n\n### One step further: A practical interview question\n\nSuppose:\n\n- 5 brokers\n- 6 partitions\n- Replication factor 3\n- `min.insync.replicas=2`\n- Producer uses `acks=all`\n\nNow, the leader broker for Partition 0 goes down.\n\n**Question:** If the remaining two replicas are both in-sync, can the producer continue writing messages to Partition 0?\n\nThink about the relationship between leader election, ISR, `acks=all`, and `min.insync.replicas`."
+});
+})();
