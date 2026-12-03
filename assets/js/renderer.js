@@ -167,28 +167,8 @@
     return wrap;
   }
 
-  function formatReadableMath(expr) {
-    let s = String(expr || "").trim();
-    s = s
-      .replace(/\{,\}/g, ",")
-      .replace(/\\text\{([^}]*)\}/g, "$1")
-      .replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, "($1) / ($2)")
-      .replace(/\\times/g, "×")
-      .replace(/\\approx/g, "≈")
-      .replace(/\\,/g, " ")
-      .replace(/\s+/g, " ")
-      .trim();
-    return s;
-  }
-
   function renderOverview(container, course, onOpenTopic, onProgressChange) {
     container.innerHTML = "";
-
-    const unitLabel = course.unitLabel || "Module";
-    const unitPlural = course.unitPlural || unitLabel + "s";
-    const itemLabel = course.itemLabel || "Topic";
-    const itemPlural = course.itemPlural || itemLabel + "s";
-    const itemShort = course.itemShortPrefix || "T";
 
     const allTopics = course.modules.flatMap((m) => m.topics.map((t) => ({ ...t, module: m })));
     const readyTopics = allTopics.filter((t) => Boolean(t.file));
@@ -203,12 +183,12 @@
     header.className = "lesson-header";
     header.innerHTML =
       '<div class="lesson-kicker-row">' +
-      '<span class="lesson-kicker">Track Overview · ' + escapeHtml(course.level) + "</span>" +
+      '<span class="lesson-kicker">Course Roadmap · ' + escapeHtml(course.level) + "</span>" +
       '<div class="lesson-meta-pills">' +
-      '<span class="meta-pill">' + course.modules.length + " " + escapeHtml(unitPlural) + "</span>" +
-      '<span class="meta-pill">' + allTopics.length + " " + escapeHtml(itemPlural) + "</span>" +
+      '<span class="meta-pill">' + course.modules.length + " Modules</span>" +
+      '<span class="meta-pill">' + allTopics.length + " Topics</span>" +
       (completedModulesCount > 0
-        ? '<span class="meta-pill meta-pill-success">✓ ' + completedModulesCount + " " + escapeHtml(unitPlural) + " Done</span>"
+        ? '<span class="meta-pill meta-pill-success">✓ ' + completedModulesCount + " Modules Done</span>"
         : "") +
       "</div>" +
       "</div>" +
@@ -222,14 +202,14 @@
       const cta = document.createElement("button");
       cta.type = "button";
       cta.className = "primary-btn";
-      cta.textContent = "Continue " + itemLabel + " " + resumeTopic.number + ": " + resumeTopic.title + pctNote + " →";
+      cta.textContent = "Continue Topic " + resumeTopic.number + ": " + resumeTopic.title + pctNote + " →";
       cta.addEventListener("click", () => onOpenTopic(resumeTopic.id));
       actions.appendChild(cta);
     } else if (firstReady) {
       const cta = document.createElement("button");
       cta.type = "button";
       cta.className = "primary-btn";
-      cta.textContent = "Start " + itemLabel + " " + firstReady.number + ": " + firstReady.title + " →";
+      cta.textContent = "Start Topic " + firstReady.number + ": " + firstReady.title + " →";
       cta.addEventListener("click", () => onOpenTopic(firstReady.id));
       actions.appendChild(cta);
     }
@@ -239,10 +219,10 @@
     const stats = document.createElement("div");
     stats.className = "overview-stats";
     stats.innerHTML =
-      '<div class="stat-card"><div class="stat-value">' + allTopics.length + '</div><div class="stat-label">Planned ' + escapeHtml(itemPlural) + "</div></div>" +
-      '<div class="stat-card"><div class="stat-value">' + readyTopics.length + '</div><div class="stat-label">Published ' + escapeHtml(itemPlural) + "</div></div>" +
-      '<div class="stat-card"><div class="stat-value">' + completedCount + '</div><div class="stat-label">' + escapeHtml(itemPlural) + " Completed</div></div>" +
-      '<div class="stat-card"><div class="stat-value">' + completedModulesCount + "/" + course.modules.length + '</div><div class="stat-label">' + escapeHtml(unitPlural) + " Completed</div></div>";
+      '<div class="stat-card"><div class="stat-value">' + allTopics.length + '</div><div class="stat-label">Planned Topics</div></div>' +
+      '<div class="stat-card"><div class="stat-value">' + readyTopics.length + '</div><div class="stat-label">Published Lessons</div></div>' +
+      '<div class="stat-card"><div class="stat-value">' + completedCount + '</div><div class="stat-label">Topics Completed</div></div>' +
+      '<div class="stat-card"><div class="stat-value">' + completedModulesCount + "/" + course.modules.length + '</div><div class="stat-label">Modules Completed</div></div>';
     container.appendChild(stats);
 
     if (course.capstone) {
@@ -276,9 +256,9 @@
       modTickBtn.setAttribute("aria-pressed", String(modStats.isComplete));
       modTickBtn.setAttribute(
         "aria-label",
-        (modStats.isComplete ? "Mark " : "Complete all " + itemPlural.toLowerCase() + " in ") + unitLabel + " " + mod.number + ": " + mod.title
+        (modStats.isComplete ? "Mark Module " : "Complete all topics in Module ") + mod.number + ": " + mod.title
       );
-      modTickBtn.title = modStats.isComplete ? "Unmark " + unitLabel.toLowerCase() + " completed" : "Mark entire " + unitLabel.toLowerCase() + " completed";
+      modTickBtn.title = modStats.isComplete ? "Unmark module completed" : "Mark entire module completed";
       modTickBtn.innerHTML = modStats.isComplete ? CHECK_ICON_SVG : modStats.isPartial ? '<span class="tick-partial-dot"></span>' : "";
       modTickBtn.addEventListener("click", () => {
         const topicIds = mod.topics.map((t) => t.id);
@@ -288,9 +268,7 @@
 
       const titleBox = document.createElement("div");
       titleBox.innerHTML =
-        '<div class="nav-module-kicker">' +
-        escapeHtml(unitLabel) +
-        " " +
+        '<div class="nav-module-kicker">Module ' +
         mod.number +
         (modStats.isComplete ? ' · <span class="kicker-done">✓ Completed</span>' : "") +
         "</div>" +
@@ -323,7 +301,7 @@
         const modResumeBtn = document.createElement("button");
         modResumeBtn.type = "button";
         modResumeBtn.className = "ghost-btn module-continue-btn";
-        modResumeBtn.textContent = (lastInModId ? "Continue " : "Open ") + itemShort + targetInMod.number + " →";
+        modResumeBtn.textContent = lastInModId ? "Continue T" + targetInMod.number + " →" : "Open T" + targetInMod.number + " →";
         modResumeBtn.addEventListener("click", () => onOpenTopic(targetInMod.id));
         headRight.appendChild(modResumeBtn);
       }
@@ -351,7 +329,7 @@
         tickBtn.setAttribute("aria-pressed", String(done));
         tickBtn.setAttribute(
           "aria-label",
-          (done ? "Mark " : "Complete ") + itemLabel + " " + topic.number + ": " + topic.title
+          (done ? "Mark Topic " : "Complete Topic ") + topic.number + ": " + topic.title
         );
         tickBtn.title = done ? "Mark incomplete" : "Mark completed";
         tickBtn.innerHTML = done ? CHECK_ICON_SVG : "";
@@ -402,8 +380,6 @@
 
   function renderUpcoming(container, course, moduleObj, topicMeta, prevTopic, nextTopic, onOpenTopic) {
     container.innerHTML = "";
-    const unitLabel = course.unitLabel || "Module";
-    const itemLabel = course.itemLabel || "Topic";
     const latestReady = course.modules
       .flatMap((m) => m.topics)
       .filter((t) => Boolean(t.file))
@@ -413,11 +389,11 @@
     header.className = "lesson-header";
     header.innerHTML =
       '<div class="lesson-kicker-row">' +
-      '<span class="lesson-kicker">' + escapeHtml(unitLabel) + " " + moduleObj.number + " · " + escapeHtml(moduleObj.title) + "</span>" +
+      '<span class="lesson-kicker">Module ' + moduleObj.number + " · " + escapeHtml(moduleObj.title) + "</span>" +
       '<span class="meta-pill">Queued in Roadmap</span>' +
       "</div>" +
-      '<h1 id="main-heading" tabindex="-1" class="lesson-title">' + escapeHtml(itemLabel) + " " + topicMeta.number + " — " + escapeHtml(topicMeta.title) + "</h1>" +
-      '<p class="lesson-lead">This item is queued in your roadmap and has not been added yet.</p>';
+      '<h1 id="main-heading" tabindex="-1" class="lesson-title">Topic ' + topicMeta.number + " — " + escapeHtml(topicMeta.title) + "</h1>" +
+      '<p class="lesson-lead">This topic is queued in your sequential learning roadmap and has not been added yet. Share the next lesson when ready and it will be pushed directly to <code>Java-revision-exact</code>.</p>';
 
     const actions = document.createElement("div");
     actions.className = "lesson-actions";
@@ -425,14 +401,14 @@
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "primary-btn";
-      btn.textContent = "Back to " + itemLabel + " " + latestReady.number + ": " + latestReady.title;
+      btn.textContent = "Back to Topic " + latestReady.number + ": " + latestReady.title;
       btn.addEventListener("click", () => onOpenTopic(latestReady.id));
       actions.appendChild(btn);
     }
     header.appendChild(actions);
     container.appendChild(header);
 
-    container.appendChild(renderPager(prevTopic, nextTopic, onOpenTopic, itemLabel));
+    container.appendChild(renderPager(prevTopic, nextTopic, onOpenTopic));
   }
 
   function renderInlineMarkdown(text) {
@@ -443,10 +419,7 @@
       codeStash.push("<code>" + code + "</code>");
       return "\u0002C" + idx + "\u0002";
     });
-    const withMath = withCode.replace(/\$([^$\n]+)\$/g, (_, expr) => {
-      return '<code class="inline-math">' + escapeHtml(formatReadableMath(expr)) + "</code>";
-    });
-    const formatted = withMath
+    const formatted = withCode
       .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
       .replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, "$1<em>$2</em>");
     return formatted.replace(/\u0002C(\d+)\u0002/g, (_, idx) => codeStash[Number(idx)]);
@@ -493,38 +466,8 @@
         continue;
       }
 
-      // Display math block: $$ ... $$
-      if (trimmed.startsWith("$$")) {
-        const mathLines = [];
-        if (trimmed !== "$$" && trimmed.endsWith("$$") && trimmed.length > 4) {
-          mathLines.push(trimmed.slice(2, -2).trim());
-          i++;
-        } else {
-          if (trimmed.length > 2) mathLines.push(trimmed.slice(2).trim());
-          i++;
-          while (i < lines.length && !lines[i].trim().startsWith("$$") && !lines[i].trim().endsWith("$$")) {
-            mathLines.push(lines[i].trim());
-            i++;
-          }
-          if (i < lines.length) {
-            const closing = lines[i].trim();
-            if (closing !== "$$" && closing.endsWith("$$")) {
-              mathLines.push(closing.slice(0, -2).trim());
-            }
-            i++;
-          }
-        }
-        const mBox = document.createElement("div");
-        mBox.className = "formula-block";
-        mBox.textContent = formatReadableMath(mathLines.join(" "));
-        wrap.appendChild(mBox);
-        lastCodeCard = null;
-        pendingOutputLabel = null;
-        continue;
-      }
-
-      // Headings (#, ##, ###, ####, #####) -> map cleanly onto h2/h3/h4 inside lesson
-      const hMatch = trimmed.match(/^(#{1,5})\s+(.*)$/);
+      // Headings (##, ###, ####, #####) -> map cleanly onto h2/h3/h4 inside lesson
+      const hMatch = trimmed.match(/^(#{2,5})\s+(.*)$/);
       if (hMatch) {
         const level = hMatch[1].length;
         const text = hMatch[2].trim();
@@ -667,7 +610,7 @@
       while (
         i < lines.length &&
         lines[i].trim() &&
-        !/^(#{1,5}\s|```|\$\$|\||>|[-*]\s|\d+\.\s|---+$|\{\{diagram:)/.test(lines[i].trim())
+        !/^(#{2,5}\s|```|\||>|[-*]\s|\d+\.\s|---+$|\{\{diagram:)/.test(lines[i].trim())
       ) {
         paraLines.push(lines[i].trim());
         i++;
@@ -685,8 +628,6 @@
   function renderLesson(container, course, moduleObj, topicMeta, lesson, prevTopic, nextTopic, callbacks) {
     container.innerHTML = "";
     const done = isTopicCompleted(course.id, topicMeta.id);
-    const unitLabel = course.unitLabel || "Module";
-    const itemLabel = course.itemLabel || "Topic";
 
     // 1. Lesson Header
     const header = document.createElement("header");
@@ -694,9 +635,9 @@
 
     header.innerHTML =
       '<div class="lesson-kicker-row">' +
-      '<span class="lesson-kicker">' + escapeHtml(unitLabel) + " " + moduleObj.number + " · " + escapeHtml(moduleObj.title) + "</span>" +
+      '<span class="lesson-kicker">Module ' + moduleObj.number + " · " + escapeHtml(moduleObj.title) + "</span>" +
       '<div class="lesson-meta-pills">' +
-      '<span class="meta-pill">' + escapeHtml(itemLabel) + " " + topicMeta.number + "</span>" +
+      '<span class="meta-pill">Topic ' + topicMeta.number + "</span>" +
       (topicMeta.importance ? '<span class="meta-pill">' + escapeHtml(topicMeta.importance) + "</span>" : "") +
       (lesson.readTime ? '<span class="meta-pill">' + escapeHtml(lesson.readTime) + "</span>" : "") +
       "</div>" +
@@ -712,37 +653,18 @@
     completeBtn.id = "lesson-complete-btn";
     completeBtn.className = "complete-toggle-btn" + (done ? " is-done" : "");
     completeBtn.setAttribute("aria-pressed", String(done));
-    completeBtn.textContent = done ? "✓ Completed" : "Mark " + itemLabel + " Completed";
+    completeBtn.textContent = done ? "✓ Completed" : "Mark Topic Completed";
     completeBtn.addEventListener("click", () => {
       const nextState = toggleTopicCompleted(course.id, topicMeta.id);
       completeBtn.classList.toggle("is-done", nextState);
       completeBtn.setAttribute("aria-pressed", String(nextState));
-      completeBtn.textContent = nextState ? "✓ Completed" : "Mark " + itemLabel + " Completed";
+      completeBtn.textContent = nextState ? "✓ Completed" : "Mark Topic Completed";
       callbacks.onProgressChange();
     });
 
     actionRow.appendChild(completeBtn);
     header.appendChild(actionRow);
     container.appendChild(header);
-
-    // Optional Paraphrased Question Prompt Card (used by Q&A tracks like Kafka Questionaries)
-    if (lesson.question) {
-      const qCard = document.createElement("section");
-      qCard.className = "question-prompt-card";
-      qCard.setAttribute("aria-label", "Question");
-      qCard.innerHTML =
-        '<div class="question-prompt-kicker">Question</div>' +
-        '<p class="question-prompt-text">' +
-        renderInlineMarkdown(lesson.question) +
-        "</p>";
-      if (lesson.questionCode) {
-        const qPre = document.createElement("pre");
-        qPre.className = "question-prompt-pre";
-        qPre.textContent = lesson.questionCode;
-        qCard.appendChild(qPre);
-      }
-      container.appendChild(qCard);
-    }
 
     function appendFooterCompletionAndPager() {
       if (nextTopic) {
@@ -754,8 +676,8 @@
         finishBtn.id = "lesson-finish-continue-btn";
         finishBtn.className = "primary-btn";
         finishBtn.textContent = isTopicCompleted(course.id, topicMeta.id)
-          ? "✓ Completed · Continue to " + itemLabel + " " + nextTopic.number + " →"
-          : "✓ Mark Completed & Continue to " + itemLabel + " " + nextTopic.number + " →";
+          ? "✓ Completed · Continue to Topic " + nextTopic.number + " →"
+          : "✓ Mark Completed & Continue to Topic " + nextTopic.number + " →";
         finishBtn.addEventListener("click", () => {
           if (!isTopicCompleted(course.id, topicMeta.id)) {
             toggleTopicCompleted(course.id, topicMeta.id, true);
@@ -767,7 +689,7 @@
         footerCta.appendChild(finishBtn);
         container.appendChild(footerCta);
       }
-      container.appendChild(renderPager(prevTopic, nextTopic, callbacks.onOpenTopic, itemLabel));
+      container.appendChild(renderPager(prevTopic, nextTopic, callbacks.onOpenTopic));
     }
 
     // Support verbatim Markdown lessons (exact ChatGPT content)
@@ -1013,8 +935,7 @@
     appendFooterCompletionAndPager();
   }
 
-  function renderPager(prevTopic, nextTopic, onOpenTopic, itemLabel) {
-    const label = itemLabel || "Topic";
+  function renderPager(prevTopic, nextTopic, onOpenTopic) {
     const nav = document.createElement("nav");
     nav.className = "lesson-pager";
     nav.setAttribute("aria-label", "Lesson pagination");
@@ -1025,7 +946,7 @@
     prevBtn.disabled = !prevTopic;
     prevBtn.innerHTML =
       '<span class="pager-dir">← Previous</span><span class="pager-title">' +
-      (prevTopic ? escapeHtml(label) + " " + prevTopic.number + ": " + escapeHtml(prevTopic.title) : "Start of track") +
+      (prevTopic ? "Topic " + prevTopic.number + ": " + escapeHtml(prevTopic.title) : "Start of course") +
       "</span>";
     if (prevTopic) prevBtn.addEventListener("click", () => onOpenTopic(prevTopic.id));
 
@@ -1035,7 +956,7 @@
     nextBtn.disabled = !nextTopic;
     nextBtn.innerHTML =
       '<span class="pager-dir">Next →</span><span class="pager-title">' +
-      (nextTopic ? escapeHtml(label) + " " + nextTopic.number + ": " + escapeHtml(nextTopic.title) : "End of track") +
+      (nextTopic ? "Topic " + nextTopic.number + ": " + escapeHtml(nextTopic.title) : "End of roadmap") +
       "</span>";
     if (nextTopic) nextBtn.addEventListener("click", () => onOpenTopic(nextTopic.id));
 

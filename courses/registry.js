@@ -7,7 +7,4 @@
   if (window.Biblioteca.JAVA_SPRING_COURSE) {
     window.Biblioteca.registerCourse(window.Biblioteca.JAVA_SPRING_COURSE);
   }
-  if (window.Biblioteca.KAFKA_QUESTIONARIES_COURSE) {
-    window.Biblioteca.registerCourse(window.Biblioteca.KAFKA_QUESTIONARIES_COURSE);
-  }
 })();
