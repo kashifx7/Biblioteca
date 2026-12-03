@@ -51,12 +51,59 @@
 
   const mobileQuery = window.matchMedia("(max-width: 960px)");
   const SIDEBAR_PREF_KEY = "biblioteca_sidebar_collapsed_v1";
+  const TRACK_PREF_KEY = "biblioteca_last_course_v1";
 
   let activeCourseId = null;
   let activeTopicId = null; // null means Course Overview
   let previousTopicId = null; // last topic before jumping to another topic to look something up
   let expandedModules = new Set();
   let filterQuery = "";
+
+  function getCourseLabels(course) {
+    return {
+      isChat: Boolean(course && course.layout === "chat"),
+      unit: (course && course.unitLabel) || "Module",
+      unitPlural: (course && course.unitPlural) || "Modules",
+      item: (course && course.itemLabel) || "Topic",
+      itemPlural: (course && course.itemPlural) || "Topics",
+      shortPrefix: (course && course.itemShortPrefix) || "T",
+    };
+  }
+
+  function getSavedTrack(courses) {
+    try {
+      const id = localStorage.getItem(TRACK_PREF_KEY);
+      if (id && courses.some((c) => c.id === id)) return id;
+    } catch {
+      // ignore
+    }
+    return null;
+  }
+
+  function saveActiveTrack(courseId) {
+    try {
+      localStorage.setItem(TRACK_PREF_KEY, courseId);
+    } catch {
+      // ignore
+    }
+  }
+
+  function syncCourseChrome(course) {
+    if (!course) return;
+    const labels = getCourseLabels(course);
+    const pillCode = document.getElementById("track-pill-code");
+    if (pillCode) {
+      pillCode.textContent = course.id;
+    }
+    if (searchInput) {
+      searchInput.placeholder = labels.isChat
+        ? "Filter sets (e.g. Lag, Replication, Throughput)..."
+        : "Filter topics (e.g. JVM, HashMap, JPA)...";
+    }
+    if (overviewBtn) {
+      overviewBtn.title = labels.unit + " Roadmap";
+    }
+  }
   let isRestoringScroll = false;
   let scrollSaveTimer = null;
   let navGeneration = 0;
@@ -136,6 +183,22 @@
   }
 
   function getCurrentSectionHeading() {
+    const turns = mainContent.querySelectorAll(".chat-turn");
+    if (turns.length) {
+      let currentTurn = "";
+      const threshold = window.scrollY + 140;
+      for (let i = 0; i < turns.length; i++) {
+        const t = turns[i];
+        const top = t.getBoundingClientRect().top + window.scrollY;
+        if (top <= threshold) {
+          const num = t.dataset.turnIndex;
+          if (num) currentTurn = "Q" + num;
+        } else {
+          break;
+        }
+      }
+      return currentTurn;
+    }
     const headings = mainContent.querySelectorAll("h2, h3");
     let current = "";
     const threshold = window.scrollY + 120;
@@ -230,12 +293,14 @@
       return;
     }
 
+    const labels = getCourseLabels(course);
     const saved = getTopicScroll(course.id, targetEntry.topic.id);
     const pctText = saved && saved.y > 24 && saved.pct > 0 ? saved.pct + "%" : "";
-    const headingText = saved && saved.heading ? saved.heading : "Module " + targetEntry.module.number;
+    const headingText = saved && saved.heading ? saved.heading : labels.unit + " " + targetEntry.module.number;
     const tooltip =
       (mode === "return" ? "Return to " : "Continue ") +
-      "Topic " +
+      labels.item +
+      " " +
       targetEntry.topic.number +
       ": " +
       targetEntry.topic.title +
@@ -246,7 +311,7 @@
       continueBtn.dataset.targetTopicId = targetEntry.topic.id;
       continueBtn.title = tooltip;
       continueBtn.textContent =
-        (mode === "return" ? "← Return T" : "Continue · T") +
+        (mode === "return" ? "← Return " + labels.shortPrefix : "Continue · " + labels.shortPrefix) +
         targetEntry.topic.number +
         (pctText ? " (" + pctText + ")" : "");
     }
@@ -256,14 +321,19 @@
       sidebarContinueBtn.dataset.targetTopicId = targetEntry.topic.id;
       const kickerEl = sidebarContinueBtn.querySelector(".sidebar-continue-kicker");
       if (kickerEl) {
-        kickerEl.textContent = mode === "return" ? "Return to previous topic" : "Continue where you left off";
+        kickerEl.textContent =
+          mode === "return"
+            ? "Return to previous " + labels.item.toLowerCase()
+            : "Continue where you left off";
       }
-      sidebarContinueTitle.textContent = "Topic " + targetEntry.topic.number + ": " + targetEntry.topic.title;
+      sidebarContinueTitle.textContent =
+        labels.item + " " + targetEntry.topic.number + ": " + targetEntry.topic.title;
       sidebarContinueMeta.textContent = pctText ? pctText + " · " + headingText : headingText;
     }
   }
 
   function updateProgress(course) {
+    const labels = getCourseLabels(course);
     const flat = getFlatTopics(course);
     const total = flat.length;
     const ready = flat.filter((x) => Boolean(x.topic.file)).length;
@@ -271,19 +341,25 @@
     const pct = total ? Math.round((completed / total) * 100) : 0;
 
     progressLabel.textContent = completed + " of " + total + " completed";
-    progressPublished.textContent = ready + " ready";
+    if (labels.isChat) {
+      const totalTurns = flat.reduce((sum, x) => sum + (Number(x.topic.turnCount) || 0), 0);
+      progressPublished.textContent = totalTurns + " Q&As";
+    } else {
+      progressPublished.textContent = ready + " ready";
+    }
     progressFill.style.width = pct + "%";
     progressBarWrap.setAttribute("aria-valuenow", String(pct));
   }
 
   function syncActiveLessonCompletionUi(course) {
     if (!activeTopicId) return;
+    const labels = getCourseLabels(course);
     const done = isTopicCompleted(course.id, activeTopicId);
     const topBtn = document.getElementById("lesson-complete-btn");
     if (topBtn) {
       topBtn.classList.toggle("is-done", done);
       topBtn.setAttribute("aria-pressed", String(done));
-      topBtn.textContent = done ? "✓ Completed" : "Mark Topic Completed";
+      topBtn.textContent = done ? "✓ Completed" : "Mark " + labels.item + " Completed";
     }
     const finishBtn = document.getElementById("lesson-finish-continue-btn");
     if (finishBtn) {
@@ -292,8 +368,8 @@
       const nextTopic = idx >= 0 && idx < flat.length - 1 ? flat[idx + 1].topic : null;
       if (nextTopic) {
         finishBtn.textContent = done
-          ? "✓ Completed · Continue to Topic " + nextTopic.number + " →"
-          : "✓ Mark Completed & Continue to Topic " + nextTopic.number + " →";
+          ? "✓ Completed · Continue to " + labels.item + " " + nextTopic.number + " →"
+          : "✓ Mark Completed & Continue to " + labels.item + " " + nextTopic.number + " →";
       }
     }
   }
@@ -318,8 +394,84 @@
     const prevSidebarScroll = sidebarNav.scrollTop;
     sidebarNav.innerHTML = "";
     const q = filterQuery.trim().toLowerCase();
+    const labels = getCourseLabels(course);
 
     course.modules.forEach((mod) => {
+      if (labels.isChat) {
+        const chatItem = mod.topics && mod.topics[0];
+        if (!chatItem) return;
+        const matchesChat =
+          !q ||
+          mod.title.toLowerCase().includes(q) ||
+          ("set " + mod.number).includes(q) ||
+          String(mod.number) === q ||
+          (mod.subtitle && mod.subtitle.toLowerCase().includes(q));
+        if (!matchesChat) return;
+
+        const done = isTopicCompleted(course.id, chatItem.id);
+        const active = activeTopicId === chatItem.id;
+        const savedScroll = getTopicScroll(course.id, chatItem.id);
+        const pct = !done && savedScroll && savedScroll.y > 24 && savedScroll.pct > 0 ? savedScroll.pct : 0;
+        const turnCount = chatItem.turnCount || 0;
+
+        const modWrap = document.createElement("div");
+        modWrap.className =
+          "nav-module nav-module-chat" +
+          (done ? " is-module-completed" : "") +
+          (active ? " is-chat-active" : "");
+
+        const modHeader = document.createElement("div");
+        modHeader.className = "nav-module-header";
+
+        const modTickBtn = document.createElement("button");
+        modTickBtn.type = "button";
+        modTickBtn.className = "tick-btn nav-module-tick" + (done ? " is-checked" : "");
+        modTickBtn.setAttribute("aria-pressed", String(done));
+        modTickBtn.setAttribute(
+          "aria-label",
+          (done ? "Unmark Set " : "Mark Set ") + mod.number + " completed"
+        );
+        modTickBtn.title = done ? "Set completed — click to unmark" : "Mark set completed";
+        modTickBtn.innerHTML = done ? CHECK_ICON_SVG : "";
+        modTickBtn.addEventListener("click", () => {
+          toggleTopicCompleted(course.id, chatItem.id);
+          handleProgressChanged(course);
+        });
+
+        const modBtn = document.createElement("button");
+        modBtn.type = "button";
+        modBtn.className = "nav-module-btn" + (active ? " is-active" : "");
+        if (active) modBtn.setAttribute("aria-current", "page");
+
+        const rightBadge =
+          pct > 0
+            ? '<span class="nav-topic-pct" title="Saved reading position">' + pct + "%</span>"
+            : '<span class="nav-module-count' + (done ? " is-done" : "") + '">' +
+              (done ? "✓ " : "") +
+              turnCount +
+              (turnCount === 1 ? " Q&A" : " Q&As") +
+              "</span>";
+
+        modBtn.innerHTML =
+          '<span class="nav-module-title-wrap">' +
+          '<span class="nav-module-kicker">Set ' + mod.number + "</span>" +
+          '<span class="nav-module-title">' + escapeHtml(mod.title) + "</span>" +
+          "</span>" +
+          '<span class="nav-module-right">' +
+          rightBadge +
+          "</span>";
+
+        modBtn.addEventListener("click", () => {
+          navigateToTopic(course.id, chatItem.id);
+          if (isMobile()) closeMobileDrawer(false);
+        });
+
+        modHeader.append(modTickBtn, modBtn);
+        modWrap.appendChild(modHeader);
+        sidebarNav.appendChild(modWrap);
+        return;
+      }
+
       const matchingTopics = q
         ? mod.topics.filter(
             (t) =>
@@ -350,9 +502,11 @@
       modTickBtn.setAttribute("aria-pressed", String(modStats.isComplete));
       modTickBtn.setAttribute(
         "aria-label",
-        (modStats.isComplete ? "Unmark Module " : "Mark Module ") + mod.number + " completed"
+        (modStats.isComplete ? "Unmark " : "Mark ") + labels.unit + " " + mod.number + " completed"
       );
-      modTickBtn.title = modStats.isComplete ? "Module completed — click to unmark" : "Mark all topics in module completed";
+      modTickBtn.title = modStats.isComplete
+        ? labels.unit + " completed — click to unmark"
+        : "Mark all " + labels.itemPlural.toLowerCase() + " in " + labels.unit.toLowerCase() + " completed";
       modTickBtn.innerHTML = modStats.isComplete
         ? CHECK_ICON_SVG
         : modStats.isPartial
@@ -378,7 +532,7 @@
 
       modBtn.innerHTML =
         '<span class="nav-module-title-wrap">' +
-        '<span class="nav-module-kicker">Module ' + mod.number + "</span>" +
+        '<span class="nav-module-kicker">' + labels.unit + " " + mod.number + "</span>" +
         '<span class="nav-module-title">' + escapeHtml(mod.title) + "</span>" +
         "</span>" +
         '<span class="nav-module-right">' +
@@ -418,9 +572,11 @@
         tickBtn.setAttribute("aria-pressed", String(done));
         tickBtn.setAttribute(
           "aria-label",
-          (done ? "Unmark Topic " : "Mark Topic ") + topic.number + " completed"
+          (done ? "Unmark " : "Mark ") + labels.item + " " + topic.number + " completed"
         );
-        tickBtn.title = done ? "Completed — click to unmark" : "Mark topic completed";
+        tickBtn.title = done
+          ? "Completed — click to unmark"
+          : "Mark " + labels.item.toLowerCase() + " completed";
         tickBtn.innerHTML = done ? CHECK_ICON_SVG : "";
         tickBtn.addEventListener("click", () => {
           toggleTopicCompleted(course.id, topic.id);
@@ -459,7 +615,9 @@
 
     if (sidebarNav.children.length === 0) {
       sidebarNav.innerHTML =
-        '<p style="padding:14px 12px;font-size:0.82rem;color:var(--text-muted)">No topics match "' +
+        '<p style="padding:14px 12px;font-size:0.82rem;color:var(--text-muted)">No ' +
+        labels.itemPlural.toLowerCase() +
+        ' match "' +
         escapeHtml(filterQuery) +
         '".</p>';
     }
@@ -468,19 +626,27 @@
   }
 
   function updateBreadcrumb(course, mod, topic) {
+    const labels = getCourseLabels(course);
     if (!topic) {
       breadcrumb.innerHTML =
         "<span>" + escapeHtml(course.shortTitle || course.title) + "</span>" +
         '<span class="breadcrumb-sep">/</span>' +
-        '<span class="breadcrumb-current">Course Roadmap</span>';
+        '<span class="breadcrumb-current">' + (labels.isChat ? "Sets Overview" : labels.unit + " Roadmap") + "</span>";
+      return;
+    }
+    if (labels.isChat) {
+      breadcrumb.innerHTML =
+        "<span>" + escapeHtml(course.shortTitle || course.title) + "</span>" +
+        '<span class="breadcrumb-sep">/</span>' +
+        '<span class="breadcrumb-current">Set ' + mod.number + ": " + escapeHtml(topic.title) + "</span>";
       return;
     }
     breadcrumb.innerHTML =
       "<span>" + escapeHtml(course.shortTitle || course.title) + "</span>" +
       '<span class="breadcrumb-sep">/</span>' +
-      "<span>Module " + mod.number + "</span>" +
+      "<span>" + labels.unit + " " + mod.number + "</span>" +
       '<span class="breadcrumb-sep">/</span>' +
-      '<span class="breadcrumb-current">Topic ' + topic.number + ": " + escapeHtml(topic.title) + "</span>";
+      '<span class="breadcrumb-current">' + labels.item + " " + topic.number + ": " + escapeHtml(topic.title) + "</span>";
   }
 
   function navigateToOverview(courseId, updateHash) {
@@ -493,6 +659,9 @@
 
     activeCourseId = courseId;
     activeTopicId = null;
+    saveActiveTrack(courseId);
+    if (courseSelect.value !== courseId) courseSelect.value = courseId;
+    syncCourseChrome(course);
 
     if (updateHash !== false) {
       window.location.hash = "#overview/" + courseId;
@@ -536,9 +705,13 @@
     const { topic, module: mod } = flat[idx];
     const prevTopic = idx > 0 ? flat[idx - 1].topic : null;
     const nextTopic = idx < flat.length - 1 ? flat[idx + 1].topic : null;
+    const labels = getCourseLabels(course);
 
     activeCourseId = courseId;
     activeTopicId = topic.id;
+    saveActiveTrack(courseId);
+    if (courseSelect.value !== courseId) courseSelect.value = courseId;
+    syncCourseChrome(course);
     setLastVisited(courseId, topic.id, mod.id);
 
     if (updateHash !== false) {
@@ -548,7 +721,7 @@
       }
     }
 
-    document.title = "Topic " + topic.number + ": " + topic.title + " | Biblioteca";
+    document.title = labels.item + " " + topic.number + ": " + topic.title + " | Biblioteca";
     updateBreadcrumb(course, mod, topic);
     updateProgress(course);
     updateContinueControls(course);
@@ -609,8 +782,9 @@
       return;
     }
 
-    // Default entry: resume last visited topic (at exact saved scroll) or open first published topic
-    const defCourse = courses[0];
+    // Default entry: resume last visited track & item (at exact saved scroll) or open first published item
+    const savedTrackId = getSavedTrack(courses);
+    const defCourse = (savedTrackId && getCourse(savedTrackId)) || courses[0];
     courseSelect.value = defCourse.id;
     const last = getLastVisited(defCourse.id);
     if (last && findTopicInCourse(defCourse, last.topicId)) {
@@ -664,7 +838,15 @@
     });
 
     courseSelect.addEventListener("change", () => {
-      navigateToOverview(courseSelect.value, true);
+      const nextCid = courseSelect.value;
+      const nextCourse = getCourse(nextCid);
+      if (!nextCourse) return;
+      const lastVisited = getLastVisited(nextCid);
+      if (lastVisited && findTopicInCourse(nextCourse, lastVisited.topicId)) {
+        navigateToTopic(nextCid, lastVisited.topicId, true);
+        return;
+      }
+      navigateToOverview(nextCid, true);
     });
 
     overviewBtn.addEventListener("click", () => {

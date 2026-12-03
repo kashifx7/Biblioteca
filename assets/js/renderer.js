@@ -167,13 +167,35 @@
     return wrap;
   }
 
+  function formatReadableMath(expr) {
+    let s = String(expr || "").trim();
+    s = s
+      .replace(/\{,\}/g, ",")
+      .replace(/\\text\{([^}]*)\}/g, "$1")
+      .replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, "($1) / ($2)")
+      .replace(/\\times/g, "×")
+      .replace(/\\approx/g, "≈")
+      .replace(/\\,/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    return s;
+  }
+
   function renderOverview(container, course, onOpenTopic, onProgressChange) {
     container.innerHTML = "";
+
+    const isChat = course.layout === "chat";
+    const unitLabel = course.unitLabel || "Module";
+    const unitPlural = course.unitPlural || unitLabel + "s";
+    const itemLabel = course.itemLabel || "Topic";
+    const itemPlural = course.itemPlural || itemLabel + "s";
+    const itemShort = course.itemShortPrefix || "T";
 
     const allTopics = course.modules.flatMap((m) => m.topics.map((t) => ({ ...t, module: m })));
     const readyTopics = allTopics.filter((t) => Boolean(t.file));
     const completedCount = allTopics.filter((t) => isTopicCompleted(course.id, t.id)).length;
     const completedModulesCount = course.modules.filter((m) => getModuleCompletionStats(course.id, m).isComplete).length;
+    const totalTurns = allTopics.reduce((sum, t) => sum + (Number(t.turnCount) || 0), 0);
     const firstReady = readyTopics[0] || allTopics[0];
     const lastVisited = getLastVisited(course.id);
     const resumeTopic = lastVisited ? allTopics.find((t) => t.id === lastVisited.topicId) : null;
@@ -183,12 +205,14 @@
     header.className = "lesson-header";
     header.innerHTML =
       '<div class="lesson-kicker-row">' +
-      '<span class="lesson-kicker">Course Roadmap · ' + escapeHtml(course.level) + "</span>" +
+      '<span class="lesson-kicker">' + (isChat ? "Chat Q&A Track" : "Course Roadmap") + " · " + escapeHtml(course.level) + "</span>" +
       '<div class="lesson-meta-pills">' +
-      '<span class="meta-pill">' + course.modules.length + " Modules</span>" +
-      '<span class="meta-pill">' + allTopics.length + " Topics</span>" +
+      '<span class="meta-pill">' + course.modules.length + " " + escapeHtml(unitPlural) + "</span>" +
+      (isChat
+        ? '<span class="meta-pill">' + totalTurns + " Q&amp;As</span>"
+        : '<span class="meta-pill">' + allTopics.length + " " + escapeHtml(itemPlural) + "</span>") +
       (completedModulesCount > 0
-        ? '<span class="meta-pill meta-pill-success">✓ ' + completedModulesCount + " Modules Done</span>"
+        ? '<span class="meta-pill meta-pill-success">✓ ' + completedModulesCount + " " + escapeHtml(unitPlural) + " Done</span>"
         : "") +
       "</div>" +
       "</div>" +
@@ -202,14 +226,14 @@
       const cta = document.createElement("button");
       cta.type = "button";
       cta.className = "primary-btn";
-      cta.textContent = "Continue Topic " + resumeTopic.number + ": " + resumeTopic.title + pctNote + " →";
+      cta.textContent = "Continue " + itemLabel + " " + resumeTopic.number + ": " + resumeTopic.title + pctNote + " →";
       cta.addEventListener("click", () => onOpenTopic(resumeTopic.id));
       actions.appendChild(cta);
     } else if (firstReady) {
       const cta = document.createElement("button");
       cta.type = "button";
       cta.className = "primary-btn";
-      cta.textContent = "Start Topic " + firstReady.number + ": " + firstReady.title + " →";
+      cta.textContent = "Start " + itemLabel + " " + firstReady.number + ": " + firstReady.title + " →";
       cta.addEventListener("click", () => onOpenTopic(firstReady.id));
       actions.appendChild(cta);
     }
@@ -218,11 +242,20 @@
 
     const stats = document.createElement("div");
     stats.className = "overview-stats";
-    stats.innerHTML =
-      '<div class="stat-card"><div class="stat-value">' + allTopics.length + '</div><div class="stat-label">Planned Topics</div></div>' +
-      '<div class="stat-card"><div class="stat-value">' + readyTopics.length + '</div><div class="stat-label">Published Lessons</div></div>' +
-      '<div class="stat-card"><div class="stat-value">' + completedCount + '</div><div class="stat-label">Topics Completed</div></div>' +
-      '<div class="stat-card"><div class="stat-value">' + completedModulesCount + "/" + course.modules.length + '</div><div class="stat-label">Modules Completed</div></div>';
+    if (isChat) {
+      const pctDone = course.modules.length ? Math.round((completedModulesCount / course.modules.length) * 100) : 0;
+      stats.innerHTML =
+        '<div class="stat-card"><div class="stat-value">' + course.modules.length + '</div><div class="stat-label">Chat Sets</div></div>' +
+        '<div class="stat-card"><div class="stat-value">' + totalTurns + '</div><div class="stat-label">Total Q&amp;As</div></div>' +
+        '<div class="stat-card"><div class="stat-value">' + completedModulesCount + "/" + course.modules.length + '</div><div class="stat-label">Sets Completed</div></div>' +
+        '<div class="stat-card"><div class="stat-value">' + pctDone + '%</div><div class="stat-label">Progress</div></div>';
+    } else {
+      stats.innerHTML =
+        '<div class="stat-card"><div class="stat-value">' + allTopics.length + '</div><div class="stat-label">Planned ' + escapeHtml(itemPlural) + "</div></div>" +
+        '<div class="stat-card"><div class="stat-value">' + readyTopics.length + '</div><div class="stat-label">Published Lessons</div></div>' +
+        '<div class="stat-card"><div class="stat-value">' + completedCount + '</div><div class="stat-label">' + escapeHtml(itemPlural) + " Completed</div></div>" +
+        '<div class="stat-card"><div class="stat-value">' + completedModulesCount + "/" + course.modules.length + '</div><div class="stat-label">' + escapeHtml(unitPlural) + " Completed</div></div>";
+    }
     container.appendChild(stats);
 
     if (course.capstone) {
@@ -256,9 +289,11 @@
       modTickBtn.setAttribute("aria-pressed", String(modStats.isComplete));
       modTickBtn.setAttribute(
         "aria-label",
-        (modStats.isComplete ? "Mark Module " : "Complete all topics in Module ") + mod.number + ": " + mod.title
+        (modStats.isComplete ? "Unmark " : "Mark ") + unitLabel + " " + mod.number + " completed: " + mod.title
       );
-      modTickBtn.title = modStats.isComplete ? "Unmark module completed" : "Mark entire module completed";
+      modTickBtn.title = modStats.isComplete
+        ? "Unmark " + unitLabel.toLowerCase() + " completed"
+        : "Mark " + unitLabel.toLowerCase() + " completed";
       modTickBtn.innerHTML = modStats.isComplete ? CHECK_ICON_SVG : modStats.isPartial ? '<span class="tick-partial-dot"></span>' : "";
       modTickBtn.addEventListener("click", () => {
         const topicIds = mod.topics.map((t) => t.id);
@@ -268,11 +303,14 @@
 
       const titleBox = document.createElement("div");
       titleBox.innerHTML =
-        '<div class="nav-module-kicker">Module ' +
+        '<div class="nav-module-kicker">' +
+        escapeHtml(unitLabel) +
+        " " +
         mod.number +
         (modStats.isComplete ? ' · <span class="kicker-done">✓ Completed</span>' : "") +
         "</div>" +
-        '<h2 class="module-card-title">' + escapeHtml(mod.title) + "</h2>";
+        '<h2 class="module-card-title">' + escapeHtml(mod.title) + "</h2>" +
+        (isChat && mod.subtitle ? '<p class="module-card-sub">' + escapeHtml(mod.subtitle) + "</p>" : "");
 
       headLeft.append(modTickBtn, titleBox);
 
@@ -281,14 +319,22 @@
 
       const countPill = document.createElement("span");
       countPill.className = "meta-pill" + (modStats.isComplete ? " meta-pill-success" : "");
-      countPill.textContent =
-        (modStats.isComplete ? "✓ " : "") +
-        modStats.completed +
-        " / " +
-        modStats.total +
-        " done · " +
-        modStats.ready +
-        " ready";
+      if (isChat) {
+        const chatItem = mod.topics[0];
+        const tc = (chatItem && chatItem.turnCount) || 0;
+        const sc = chatItem ? getTopicScroll(course.id, chatItem.id) : null;
+        const pctNote = !modStats.isComplete && sc && sc.y > 24 && sc.pct > 0 ? " · " + sc.pct + "% read" : "";
+        countPill.textContent = (modStats.isComplete ? "✓ " : "") + tc + (tc === 1 ? " Q&A" : " Q&As") + pctNote;
+      } else {
+        countPill.textContent =
+          (modStats.isComplete ? "✓ " : "") +
+          modStats.completed +
+          " / " +
+          modStats.total +
+          " done · " +
+          modStats.ready +
+          " ready";
+      }
       headRight.appendChild(countPill);
 
       const lastInModId = getModuleLastTopic(course.id, mod.id);
@@ -301,13 +347,20 @@
         const modResumeBtn = document.createElement("button");
         modResumeBtn.type = "button";
         modResumeBtn.className = "ghost-btn module-continue-btn";
-        modResumeBtn.textContent = lastInModId ? "Continue T" + targetInMod.number + " →" : "Open T" + targetInMod.number + " →";
+        modResumeBtn.textContent = isChat
+          ? (lastInModId ? "Continue " : "Open ") + unitLabel + " " + mod.number + " →"
+          : (lastInModId ? "Continue " : "Open ") + itemShort + targetInMod.number + " →";
         modResumeBtn.addEventListener("click", () => onOpenTopic(targetInMod.id));
         headRight.appendChild(modResumeBtn);
       }
 
       head.append(headLeft, headRight);
       card.appendChild(head);
+
+      if (isChat) {
+        container.appendChild(card);
+        return;
+      }
 
       const grid = document.createElement("div");
       grid.className = "topic-chip-grid";
@@ -380,6 +433,8 @@
 
   function renderUpcoming(container, course, moduleObj, topicMeta, prevTopic, nextTopic, onOpenTopic) {
     container.innerHTML = "";
+    const unitLabel = course.unitLabel || "Module";
+    const itemLabel = course.itemLabel || "Topic";
     const latestReady = course.modules
       .flatMap((m) => m.topics)
       .filter((t) => Boolean(t.file))
@@ -389,11 +444,11 @@
     header.className = "lesson-header";
     header.innerHTML =
       '<div class="lesson-kicker-row">' +
-      '<span class="lesson-kicker">Module ' + moduleObj.number + " · " + escapeHtml(moduleObj.title) + "</span>" +
+      '<span class="lesson-kicker">' + escapeHtml(unitLabel) + " " + moduleObj.number + " · " + escapeHtml(moduleObj.title) + "</span>" +
       '<span class="meta-pill">Queued in Roadmap</span>' +
       "</div>" +
-      '<h1 id="main-heading" tabindex="-1" class="lesson-title">Topic ' + topicMeta.number + " — " + escapeHtml(topicMeta.title) + "</h1>" +
-      '<p class="lesson-lead">This topic is queued in your sequential learning roadmap and has not been added yet. Share the next lesson when ready and it will be pushed directly to <code>Java-revision-exact</code>.</p>';
+      '<h1 id="main-heading" tabindex="-1" class="lesson-title">' + escapeHtml(itemLabel) + " " + topicMeta.number + " — " + escapeHtml(topicMeta.title) + "</h1>" +
+      '<p class="lesson-lead">This ' + escapeHtml(itemLabel.toLowerCase()) + ' is queued in your sequential learning roadmap and has not been added yet.</p>';
 
     const actions = document.createElement("div");
     actions.className = "lesson-actions";
@@ -401,37 +456,44 @@
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "primary-btn";
-      btn.textContent = "Back to Topic " + latestReady.number + ": " + latestReady.title;
+      btn.textContent = "Back to " + itemLabel + " " + latestReady.number + ": " + latestReady.title;
       btn.addEventListener("click", () => onOpenTopic(latestReady.id));
       actions.appendChild(btn);
     }
     header.appendChild(actions);
     container.appendChild(header);
 
-    container.appendChild(renderPager(prevTopic, nextTopic, onOpenTopic));
+    container.appendChild(renderPager(prevTopic, nextTopic, onOpenTopic, itemLabel));
   }
 
   function renderInlineMarkdown(text) {
     const escaped = escapeHtml(text);
-    const codeStash = [];
-    const withCode = escaped.replace(/`([^`]+)`/g, (_, code) => {
-      const idx = codeStash.length;
-      codeStash.push("<code>" + code + "</code>");
-      return "\u0002C" + idx + "\u0002";
-    });
-    const formatted = withCode
+    const stash = [];
+    const withTokens = escaped
+      .replace(/`([^`]+)`/g, (_, code) => {
+        const idx = stash.length;
+        stash.push("<code>" + code + "</code>");
+        return "\u0002C" + idx + "\u0002";
+      })
+      .replace(/\$([^\n$]+?)\$/g, (_, mathExpr) => {
+        const idx = stash.length;
+        stash.push('<span class="inline-math">' + escapeHtml(formatReadableMath(mathExpr)) + "</span>");
+        return "\u0002C" + idx + "\u0002";
+      });
+    const formatted = withTokens
       .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
       .replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, "$1<em>$2</em>");
-    return formatted.replace(/\u0002C(\d+)\u0002/g, (_, idx) => codeStash[Number(idx)]);
+    return formatted.replace(/\u0002C(\d+)\u0002/g, (_, idx) => stash[Number(idx)]);
   }
 
   /**
    * Parses verbatim Markdown content into clean editorial HTML + paired output code cards + inline diagrams.
    */
-  function renderMarkdownBody(mdText, diagrams) {
+  function renderMarkdownBody(mdText, diagrams, idPrefix) {
     const wrap = document.createElement("div");
     wrap.className = "md-body";
     const headings = [];
+    const prefix = idPrefix || "";
 
     const lines = String(mdText || "").replace(/\r\n/g, "\n").split("\n");
     let i = 0;
@@ -466,8 +528,38 @@
         continue;
       }
 
-      // Headings (##, ###, ####, #####) -> map cleanly onto h2/h3/h4 inside lesson
-      const hMatch = trimmed.match(/^(#{2,5})\s+(.*)$/);
+      // Display math block: $$ ... $$
+      if (trimmed.startsWith("$$")) {
+        const mathLines = [];
+        if (trimmed !== "$$" && trimmed.endsWith("$$") && trimmed.length > 4) {
+          mathLines.push(trimmed.slice(2, -2).trim());
+          i++;
+        } else {
+          if (trimmed.length > 2) mathLines.push(trimmed.slice(2).trim());
+          i++;
+          while (i < lines.length && !lines[i].trim().startsWith("$$") && !lines[i].trim().endsWith("$$")) {
+            mathLines.push(lines[i].trim());
+            i++;
+          }
+          if (i < lines.length) {
+            const closing = lines[i].trim();
+            if (closing !== "$$" && closing.endsWith("$$")) {
+              mathLines.push(closing.slice(0, -2).trim());
+            }
+            i++;
+          }
+        }
+        const mBox = document.createElement("div");
+        mBox.className = "formula-block";
+        mBox.textContent = formatReadableMath(mathLines.join(" "));
+        wrap.appendChild(mBox);
+        lastCodeCard = null;
+        pendingOutputLabel = null;
+        continue;
+      }
+
+      // Headings (#, ##, ###, ####, #####) -> map cleanly onto h2/h3/h4 inside lesson
+      const hMatch = trimmed.match(/^(#{1,5})\s+(.*)$/);
       if (hMatch) {
         const level = hMatch[1].length;
         const text = hMatch[2].trim();
@@ -475,7 +567,7 @@
         const hEl = document.createElement(tag);
         hEl.innerHTML = renderInlineMarkdown(text);
         if (tag === "h2") {
-          const hid = "md-sec-" + (headings.length + 1);
+          const hid = prefix + "md-sec-" + (headings.length + 1);
           hEl.id = hid;
           headings.push({ id: hid, label: text.replace(/^\d+\.\s*/, "").slice(0, 28) });
         }
@@ -610,7 +702,7 @@
       while (
         i < lines.length &&
         lines[i].trim() &&
-        !/^(#{2,5}\s|```|\||>|[-*]\s|\d+\.\s|---+$|\{\{diagram:)/.test(lines[i].trim())
+        !/^(#{1,5}\s|```|\$\$|\||>|[-*]\s|\d+\.\s|---+$|\{\{diagram:)/.test(lines[i].trim())
       ) {
         paraLines.push(lines[i].trim());
         i++;
@@ -628,6 +720,10 @@
   function renderLesson(container, course, moduleObj, topicMeta, lesson, prevTopic, nextTopic, callbacks) {
     container.innerHTML = "";
     const done = isTopicCompleted(course.id, topicMeta.id);
+    const isChat = course.layout === "chat" || Array.isArray(lesson.chatTurns);
+    const unitLabel = course.unitLabel || "Module";
+    const itemLabel = course.itemLabel || "Topic";
+    const turnCount = Array.isArray(lesson.chatTurns) ? lesson.chatTurns.length : topicMeta.turnCount || 0;
 
     // 1. Lesson Header
     const header = document.createElement("header");
@@ -635,9 +731,15 @@
 
     header.innerHTML =
       '<div class="lesson-kicker-row">' +
-      '<span class="lesson-kicker">Module ' + moduleObj.number + " · " + escapeHtml(moduleObj.title) + "</span>" +
+      '<span class="lesson-kicker">' +
+      (isChat
+        ? escapeHtml(unitLabel) + " " + moduleObj.number + " · " + escapeHtml(course.shortTitle || course.title)
+        : escapeHtml(unitLabel) + " " + moduleObj.number + " · " + escapeHtml(moduleObj.title)) +
+      "</span>" +
       '<div class="lesson-meta-pills">' +
-      '<span class="meta-pill">Topic ' + topicMeta.number + "</span>" +
+      (isChat
+        ? '<span class="meta-pill">' + turnCount + (turnCount === 1 ? " Q&amp;A" : " Q&amp;As") + "</span>"
+        : '<span class="meta-pill">' + escapeHtml(itemLabel) + " " + topicMeta.number + "</span>") +
       (topicMeta.importance ? '<span class="meta-pill">' + escapeHtml(topicMeta.importance) + "</span>" : "") +
       (lesson.readTime ? '<span class="meta-pill">' + escapeHtml(lesson.readTime) + "</span>" : "") +
       "</div>" +
@@ -653,12 +755,12 @@
     completeBtn.id = "lesson-complete-btn";
     completeBtn.className = "complete-toggle-btn" + (done ? " is-done" : "");
     completeBtn.setAttribute("aria-pressed", String(done));
-    completeBtn.textContent = done ? "✓ Completed" : "Mark Topic Completed";
+    completeBtn.textContent = done ? "✓ Completed" : "Mark " + itemLabel + " Completed";
     completeBtn.addEventListener("click", () => {
       const nextState = toggleTopicCompleted(course.id, topicMeta.id);
       completeBtn.classList.toggle("is-done", nextState);
       completeBtn.setAttribute("aria-pressed", String(nextState));
-      completeBtn.textContent = nextState ? "✓ Completed" : "Mark Topic Completed";
+      completeBtn.textContent = nextState ? "✓ Completed" : "Mark " + itemLabel + " Completed";
       callbacks.onProgressChange();
     });
 
@@ -676,8 +778,8 @@
         finishBtn.id = "lesson-finish-continue-btn";
         finishBtn.className = "primary-btn";
         finishBtn.textContent = isTopicCompleted(course.id, topicMeta.id)
-          ? "✓ Completed · Continue to Topic " + nextTopic.number + " →"
-          : "✓ Mark Completed & Continue to Topic " + nextTopic.number + " →";
+          ? "✓ Completed · Continue to " + itemLabel + " " + nextTopic.number + " →"
+          : "✓ Mark Completed & Continue to " + itemLabel + " " + nextTopic.number + " →";
         finishBtn.addEventListener("click", () => {
           if (!isTopicCompleted(course.id, topicMeta.id)) {
             toggleTopicCompleted(course.id, topicMeta.id, true);
@@ -689,7 +791,67 @@
         footerCta.appendChild(finishBtn);
         container.appendChild(footerCta);
       }
-      container.appendChild(renderPager(prevTopic, nextTopic, callbacks.onOpenTopic));
+      container.appendChild(renderPager(prevTopic, nextTopic, callbacks.onOpenTopic, itemLabel));
+    }
+
+    // Support continuous multi-turn chat sets (paraphrased questions + verbatim ChatGPT responses)
+    if (Array.isArray(lesson.chatTurns)) {
+      const thread = document.createElement("div");
+      thread.className = "chat-thread";
+      thread.setAttribute("role", "log");
+      thread.setAttribute("aria-label", "Chat conversation");
+
+      lesson.chatTurns.forEach((turn) => {
+        const turnArticle = document.createElement("article");
+        turnArticle.className = "chat-turn";
+        turnArticle.dataset.turnIndex = String(turn.index);
+
+        const userRow = document.createElement("div");
+        userRow.className = "chat-row chat-row-user";
+        const userBubble = document.createElement("div");
+        userBubble.className = "chat-bubble chat-bubble-user";
+        userBubble.innerHTML =
+          '<div class="chat-bubble-meta">You · Q' +
+          turn.index +
+          "</div>" +
+          '<p class="chat-user-text">' +
+          renderInlineMarkdown(turn.question) +
+          "</p>";
+        if (turn.questionCode) {
+          const codePre = document.createElement("pre");
+          codePre.className = "chat-user-code";
+          codePre.textContent = turn.questionCode;
+          userBubble.appendChild(codePre);
+        }
+        userRow.appendChild(userBubble);
+
+        const asstRow = document.createElement("div");
+        asstRow.className = "chat-row chat-row-assistant";
+        const avatar = document.createElement("div");
+        avatar.className = "chat-avatar-ai";
+        avatar.setAttribute("aria-hidden", "true");
+        avatar.textContent = "AI";
+
+        const asstBubble = document.createElement("div");
+        asstBubble.className = "chat-bubble chat-bubble-assistant";
+        const asstMeta = document.createElement("div");
+        asstMeta.className = "chat-bubble-meta";
+        asstMeta.textContent = "ChatGPT";
+
+        const asstBody = document.createElement("div");
+        asstBody.className = "chat-answer-body";
+        asstBody.appendChild(renderMarkdownBody(turn.answer, lesson.diagrams, "t" + turn.index + "-").element);
+
+        asstBubble.append(asstMeta, asstBody);
+        asstRow.append(avatar, asstBubble);
+
+        turnArticle.append(userRow, asstRow);
+        thread.appendChild(turnArticle);
+      });
+
+      container.appendChild(thread);
+      appendFooterCompletionAndPager();
+      return;
     }
 
     // Support verbatim Markdown lessons (exact ChatGPT content)
@@ -935,7 +1097,8 @@
     appendFooterCompletionAndPager();
   }
 
-  function renderPager(prevTopic, nextTopic, onOpenTopic) {
+  function renderPager(prevTopic, nextTopic, onOpenTopic, itemLabel) {
+    const label = itemLabel || "Topic";
     const nav = document.createElement("nav");
     nav.className = "lesson-pager";
     nav.setAttribute("aria-label", "Lesson pagination");
@@ -946,7 +1109,7 @@
     prevBtn.disabled = !prevTopic;
     prevBtn.innerHTML =
       '<span class="pager-dir">← Previous</span><span class="pager-title">' +
-      (prevTopic ? "Topic " + prevTopic.number + ": " + escapeHtml(prevTopic.title) : "Start of course") +
+      (prevTopic ? escapeHtml(label) + " " + prevTopic.number + ": " + escapeHtml(prevTopic.title) : "Start of track") +
       "</span>";
     if (prevTopic) prevBtn.addEventListener("click", () => onOpenTopic(prevTopic.id));
 
@@ -956,7 +1119,7 @@
     nextBtn.disabled = !nextTopic;
     nextBtn.innerHTML =
       '<span class="pager-dir">Next →</span><span class="pager-title">' +
-      (nextTopic ? "Topic " + nextTopic.number + ": " + escapeHtml(nextTopic.title) : "End of roadmap") +
+      (nextTopic ? escapeHtml(label) + " " + nextTopic.number + ": " + escapeHtml(nextTopic.title) : "End of track") +
       "</span>";
     if (nextTopic) nextBtn.addEventListener("click", () => onOpenTopic(nextTopic.id));
 
